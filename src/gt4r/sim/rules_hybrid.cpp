@@ -123,7 +123,14 @@ F hybrid_box(ex::Car& c, DriveExtra& x, HybridState& h, const HybridTables& t, u
     k.torque = [&](F throttle) { return engine_torque(c, x, throttle); };
     k.speed = [&](F power) { return bisect(hybrid_engine_speeds(x.e.torque), power); };
     k.fuel = &x.fuel.used;
-    return hybrid_box(c, k, h, t, idle_rpm);
+    k.fuel_multiplier = x.fuel.consumption_multiplier;
+    const F before = x.fuel.used;
+    const F torque = hybrid_box(c, k, h, t, idle_rpm);
+    if (x.fuel.consumption_override && k0 < x.fuel.capacity && c.hold == 0) {
+        const F remaining = x.fuel.fuel - (x.fuel.used - before);
+        x.fuel.fuel = remaining < k0 ? k0 : remaining;
+    }
+    return torque;
 }
 
 F hybrid_box(ex::Car& c, const HybridCar& k, HybridState& h, const HybridTables& t, u16 idle_rpm) {
@@ -281,7 +288,9 @@ F hybrid_box(ex::Car& c, const HybridCar& k, HybridState& h, const HybridTables&
     if (cruise) motor_power = wanted - engine_power;
     F rate_of_fuel = fuel_rate(c, d, t, omega, engine_power, idle);
     if (k.fuel_hourly) rate_of_fuel = rate_of_fuel / F::raw(0x45610000);
-    *k.fuel = *k.fuel + rate_of_fuel * dt;
+    F burnt = rate_of_fuel * dt;
+    if (k.fuel_multiplier != k1) burnt = burnt * k.fuel_multiplier;
+    *k.fuel = *k.fuel + burnt;
     if (k.burnt) k.burnt();
     F charge = k0, f4 = k0;                       // f22, f4
     if (k0 < engine_power) {

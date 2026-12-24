@@ -150,6 +150,7 @@ Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II 
 Arcade's native **Driving Options** popup, after choosing the car and paint, contains:
 
 - **Field size**: total cars including you, up to 32.
+- **Tire wear** and **Fuel consumption**: independent Original, Off, 0.5x, 1x, 2x, 3x, 5x or 10x rates.
 - **Qualifying**: On starts Free Qualify before the race. Exit qualifying to return to the race menu;
   the native timing-board button lets you qualify again. Off hides that button.
 - **Start position**: Last, Pole or Random. With qualifying on it is disabled and reads “By qualifying”.
@@ -181,6 +182,24 @@ Extended championship saves retain all entrants, paints and points in generation
 companion files inside the save folder. Copy the whole folder when moving these saves; this fork refuses
 an extended championship whose required companion is missing or mismatched. Stock six-entry saves still load.
 Suspended races support all 32 entries.
+
+### Tire wear and fuel consumption
+
+Arcade has the two rate controls in **Driving Options** and in the native **Options → Arcade** page.
+GT events, championships and practice use the native **Options → Race** page, also accessible from
+the pre-race menu's Options button. Those pages commit with **OK**; Cancel discards edits.
+Online has separate **Tire wear** and **Fuel consumption** rows in the lobby; the host chooses and
+guests see the shared values.
+
+**Original** preserves the game's/event's rules. **Off** disables that consumption; a positive rate
+enables it, including in events that normally disable it. Tire wear scales the event's tread wear,
+or GT4's normal wear curve when the event has none. Fuel consumption scales fuel burned, including
+hybrids; nitrous use and pit-service speed are independent. The rules apply equally to all cars.
+Changes take effect at the next race start/restart; suspended runs and replays retain their recorded rates.
+
+Each mode remembers `tire_wear_rate` and `fuel_consumption_rate` in its own config section:
+`[arcade]`, `[races]` for GT, and `[online]`. Values are `original`, `off`, `0.5`, `1`, `2`, `3`, `5`, `10`.
+Online overrides require support from every connected build before the host can start.
 
 In the menus a pad works as the console's (the Gran Turismo layout of a DualShock 2: Cross and
 Circle confirm, Triangle and Square go back). In races, unless you change it:

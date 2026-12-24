@@ -24,6 +24,9 @@ struct FuelState {
     F nitrous_stock;           // P + 0x10D8 the nitrous's stock (the spec's s16 +0x11E x 100)
     u8 tank = 0;               // P + 0x104B the tank (liters)
     F sprung;                  // P + 0x4C the sprung mass (the mass less the wheels')
+    // Host race settings, reconstructed from the world record rather than the console's fields.
+    F consumption_multiplier = F::raw(0x3F800000);
+    bool consumption_override = false;
 };
 template <class X, class V> void fuel_fields(X& x, V&& v) {
     using layout::Block;

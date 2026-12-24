@@ -74,7 +74,8 @@ template <class X, class V> void wear_fields(X& x, V&& v) {
 // its tire record's wear rate x its load term (P + 0x1088 + 4 axle + load x P + 0x1090 + 4 axle, at least 0) x the step,
 // and shows that rate x 255 (at most 255) in its level.
 // The online public test's (0x215B18, `online_test`) adds to the sliding measure half the wheel's camber force over its peak force.
-void tire_wear(ex::Car& c, WearExtra& x, const TireExtra& t, const WheelLayout& l, const WearRules& k, bool online_test = false);
+void tire_wear(ex::Car& c, WearExtra& x, const TireExtra& t, const WheelLayout& l, const WearRules& k, bool online_test = false,
+               F multiplier = F::raw(0x3F800000));
 
 // 0x367C90 (the conductor's configuration, 0x34CA20): the block cleared (0x3678A8); the second wear's rules from the
 // program's table 0x620B60 when `second_on` (0x367AF8: the conductor's virtual +0x58, 1 for a single race, off on a loose

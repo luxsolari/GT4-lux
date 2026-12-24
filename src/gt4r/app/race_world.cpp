@@ -1,4 +1,5 @@
 #include "gt4r/app/race_world.h"
+#include "gt4r/race/consumption.h"
 #include "gt4r/app/world_record.h"
 
 #include "gt4r/net/lan_rules.h"
@@ -766,6 +767,9 @@ void RaceWorld::build_simulation() {
                                   setup_.conductor == race::Conductor::Other &&
                                   !setup_.pace.solo && race::course_start(*app_.db(), setup_.course).fuel;
             }
+            const race::Consumption consumption = race::Consumption::from(setup_.options);
+            if (consumption.fuel >= 0)
+                for (auto& entry : entries) entry.fuel = consumption.fuel > 0;
             counts_fuel_ = !entries.empty() && entries[0].fuel;
             plan_starts(program, entries);
             entries_ = entries;
@@ -817,6 +821,18 @@ void RaceWorld::build_simulation() {
             if (setup_.lan_boost > 0)
                 LOG_INFO("Drive: catch-up %d: the cars behind hurried by up to %d %% (from %d m, fully at %d m)", setup_.lan_boost,
                          setup_.pace.fast_pct, setup_.pace.fast_start_m, setup_.pace.fast_full_10m * 10);
+            if (consumption.tires == 0 || (consumption.tires > 0 && !session_->wear_rules().tread_on)) {
+                u8 block[0x80]{};
+                if (consumption.tires > 0) {
+                    const auto wear = net::lan_wear(program, 1);
+                    std::copy(wear.begin(), wear.end(), block + 0x2C);
+                }
+                session_->set_wear_rules(block, false, program);
+            }
+            session_->set_consumption_rates(consumption.tires, consumption.fuel);
+            if (consumption.tires >= 0 || consumption.fuel >= 0)
+                LOG_INFO("Drive: consumption: tires %s, fuel %s (%zu cars)", race::Consumption::labels[race::Consumption::index(consumption.tires)],
+                         race::Consumption::labels[race::Consumption::index(consumption.fuel)], entries.size());
             // The computer drivers: every car but the player's (his too when he watches).
             // The player's own car keeps a driver that plans but does not drive (the program's pad car: its decision each
             // step, the suggested gear from it).

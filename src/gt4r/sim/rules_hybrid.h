@@ -62,6 +62,7 @@ struct HybridCar {
     std::function<F(F)> speed;           // the engine's speed that gives a power (hybrid_engine_speeds)
     F* fuel = nullptr;                   // the fuel used
     bool fuel_hourly = false;            // the fuel tables are an hour's (Prologue's: over 3,600)
+    F fuel_multiplier = F::raw(0x3F800000); // host consumption override
     std::function<void()> burnt;         // (after the fuel is counted)
 };
 F hybrid_box(ex::Car& c, const HybridCar& k, HybridState& h, const HybridTables& t, u16 idle_rpm);

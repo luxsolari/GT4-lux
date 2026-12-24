@@ -115,6 +115,11 @@ Bytes encode_member(const Member& m, bool host) {
     // And a colour of a mod's it wears: u8 'K', u8 R, G, B (after the livery, which a reader that knows no colour keeps).
     if (m.choice && m.choice->colour) w.u8_('K'), w.u8_(u8(*m.choice->colour)), w.u8_(u8(*m.choice->colour >> 8)), w.u8_(u8(*m.choice->colour >> 16));
     if (m.expanded_field) w.u8_('F');
+    if (m.consumption_rates) {
+        w.u8_('W');
+        w.u8_(u8(host ? m.rules.consumption.tires + 1 : 0));
+        w.u8_(u8(host ? m.rules.consumption.fuel + 1 : 0));
+    }
     return w.data;
 }
 
@@ -176,7 +181,16 @@ std::optional<Member> decode_member(ByteSpan data) {
         if (m.choice) m.choice->colour = red | green << 8 | blue << 16;
         next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
     }
-    if (next == 'F') m.expanded_field = true;
+    if (next == 'F') {
+        m.expanded_field = true;
+        next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
+    }
+    if (next == 'W') {
+        m.consumption_rates = true;
+        const int tires = int(r.u8_()) - 1, fuel = int(r.u8_()) - 1;
+        if (!race::Consumption::valid(tires) || !race::Consumption::valid(fuel)) return std::nullopt;
+        if (flags & 1) m.rules.consumption = {tires, fuel};
+    }
     if (!r.ok()) return std::nullopt;
     return m;
 }
@@ -207,6 +221,7 @@ Lobby& lobby() {
 void Lobby::begin(const std::string& account) {
     mine_ = Member{};
     mine_.account = account, mine_.cpu_cars = true, mine_.expanded_field = true;
+    mine_.consumption_rates = true;
     members_.clear(), seen_.clear(), problems_.clear(), packages_.clear(), fetched_.clear(), cpu_.clear();
     next_round_ = 0;
     wanted_.reset(), race_.reset();
@@ -615,6 +630,9 @@ std::string Lobby::car_problem(int index) {
 std::string Lobby::waiting_for() {
     if (!active()) return "the connection";
     if (count() < 2) return "another player";
+    if (host_member().rules.consumption != race::Consumption{})
+        for (int i = 0; i < count(); ++i)
+            if (!heard(i) || !member(i).consumption_rates) return name(i) + ": a consumption-rate capable build is required";
     if (count() + int(cpu_.size()) > 6)
         for (int i = 0; i < count(); ++i)
             if (!heard(i) || !member(i).expanded_field) return name(i) + ": a 32-car capable build is required";

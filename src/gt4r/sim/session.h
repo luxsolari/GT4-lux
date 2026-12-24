@@ -269,6 +269,8 @@ public:
     // +0x34) and whether the second wear may run (a single race on a paved course whose row allows it). Set before the start
     // (new tires take them); all off by default, as in every race seen.
     void set_wear_rules(const u8* rule_block, bool second_on, const Program& program);
+    // Half-unit consumption overrides; -1 keeps the original arithmetic.
+    void set_consumption_rates(int tires, int fuel);
     // Prologue's conductor's pit rule (prologue::PitRule: its virtual 43, whether a car may go to the pits, 1 a single race's and
     // a machine test's, 0 a lesson's (license, training) and a free run's; its virtual 39, the mode, 3 a lesson's). The step's
     // wear flags (0x3BBD80) and the ground's pit-lane mark (0x3754D8, F +0x535 bit 4) read it. A single race's by default.
@@ -471,6 +473,7 @@ private:
     std::vector<std::optional<gt3r::ee::F>> line_heading_; // each car's driving line's heading, when its caller gives it
     std::vector<u8> pit_by_caller_;         // the car's hold counter is its caller's (set_pit_hold)
     rules::Tables tables_;
+    gt3r::ee::F tire_wear_multiplier_ = gt3r::ee::F::raw(0x3F800000);
     // The ground query's lift above the point asked (0x395760: 5 m; the online public test's 0x277188: 2 m).
     gt3r::ee::F query_lift() const { return gt3r::ee::F::raw(online_test_ ? 0x40000000u : 0x40A00000u); }
     rules::StartTables start_tables_;

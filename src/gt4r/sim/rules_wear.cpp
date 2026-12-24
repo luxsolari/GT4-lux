@@ -108,7 +108,7 @@ bool wear_grip(ex::Car& c, WearExtra& x, const TireExtra& t, const WheelLayout& 
     return true;
 }
 
-void tire_wear(ex::Car& c, WearExtra& x, const TireExtra& t, const WheelLayout& l, const WearRules& k, bool online_test) {
+void tire_wear(ex::Car& c, WearExtra& x, const TireExtra& t, const WheelLayout& l, const WearRules& k, bool online_test, F multiplier) {
     using gt3r::ee::sqrt;
     using gt3r::ee::to_int;
     if (x.category == 4) return;
@@ -155,6 +155,7 @@ void tire_wear(ex::Car& c, WearExtra& x, const TireExtra& t, const WheelLayout& 
         }
         if (k.tread_cap < m) m = k.tread_cap;
         m = m * r.wear_rate;
+        if (multiplier != one) m = m * multiplier;
         w.wear = w.wear + m * load * dt;
         F level = m * full;
         if (full < level) level = full;

@@ -54,7 +54,7 @@ TEST(arcade_driving_options_disc) {
         int saved = 0;
         auto tidy = [&] { options.tidy(*f.rt, *menu::natives_of(*f.rt)->db().db, config, [&] { ++saved; }); };
         tidy();
-        f.frames(30);
+        for (int i = 0; i < 30; ++i) f.rt->update(), tidy();
         const auto page = f.rt->current_page()->self(), pane = page->child("Pane");
         const auto field_row = pane->child("FieldSize");
         CHECK(field_row);
@@ -67,7 +67,7 @@ TEST(arcade_driving_options_disc) {
         // Navigate the native controls from OK, including the slider's open/move/accept.
         f.press({K::Up});
         CHECK(f.rt->focused() == place.get());
-        f.press({K::Up, K::Up});
+        f.press({K::Up, K::Up, K::Up, K::Up});
         CHECK(f.rt->focused() == field.get());
         f.press({K::Accept});
         for (int i = 0; i < 26; ++i) f.press({K::Right});
@@ -75,7 +75,7 @@ TEST(arcade_driving_options_disc) {
         tidy();
         CHECK(field->index() == 32 && race::ArcadeOptions::load(config).field_size == 32);
         CHECK(f.rt->game().option_int("race_laps") == laps);
-        f.press({K::Down, K::Accept, K::Down, K::Accept});
+        f.press({K::Down, K::Down, K::Down, K::Accept, K::Down, K::Accept});
         tidy();
         CHECK(race::ArcadeOptions::load(config).qualifying);
         CHECK(place->insensitive() &&
@@ -104,10 +104,11 @@ TEST(arcade_driving_options_disc) {
         tidy();
         f.press({K::Accept});
         tidy();
-        f.frames(30);
+        for (int i = 0; i < 30; ++i) f.rt->update(), tidy();
         CHECK(f.page() == "SettingPopup" && pane->children.size() == rows);
         CHECK(field->index() == 32 && place->index() == 2);
         const auto bounds = pane->screen_rect();
+        std::printf("  Driving Options bounds: %.1f, %.1f, %.1f, %.1f\n", bounds.x, bounds.y, bounds.w, bounds.h);
         CHECK(bounds.y >= 0 && bounds.y + bounds.h <= 480);
         f.rt->set_focus(*page, field);
         f.press({K::Accept});
@@ -120,13 +121,22 @@ TEST(arcade_driving_options_disc) {
         f.press({K::Accept});
         tidy();
         CHECK(field->index() == 32 && !qualify->insensitive() && !place->insensitive() && place->index() == 2);
+        const auto wear = pane->child("TireWearRate")->child("OptionMenu");
+        const auto fuel = pane->child("FuelRate")->child("OptionMenu");
+        f.rt->set_focus(*page, wear);
+        f.press({K::Accept, K::Down, K::Down, K::Down, K::Down, K::Down, K::Accept});
+        f.rt->set_focus(*page, fuel);
+        f.press({K::Accept, K::Down, K::Accept});
+        const auto consumption = race::Consumption::load(config, "arcade");
+        CHECK(consumption.tires == 6 && consumption.fuel == 0);
         // This popup is shared with time trial, split screen and LAN; these rows are single-race only.
         auto& vm = f.rt->vm();
         const auto mode = vm.member(vm.attribute(f.rt->project_value(), "GameRoot"), "current_game");
         for (const char* name : {"TimeTrial", "SplitBattle", "LANBattle"}) {
             mode->set(vm, script::Value::string(name));
             tidy();
-            CHECK(!field_row->visible() && !pane->child("Qualifying")->visible() && !pane->child("StartPosition")->visible());
+            CHECK(!field_row->visible() && !pane->child("Qualifying")->visible() && !pane->child("StartPosition")->visible() &&
+                  !pane->child("TireWearRate")->visible() && !pane->child("FuelRate")->visible());
         }
         mode->set(vm, script::Value::string("SingleRace"));
         tidy();

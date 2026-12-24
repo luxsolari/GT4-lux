@@ -31,6 +31,7 @@
 #include "gt4r/app/online.h"
 #include "gt4r/app/options_tiles.h"
 #include "gt4r/app/arcade_options.h"
+#include "gt4r/app/consumption_options.h"
 #include "gt4r/app/photo_faces.h"
 #include "gt4r/app/presence.h"
 #include "gt4r/net/lobby.h"
@@ -619,6 +620,7 @@ private:
             if (player_ && keys_on && m.pressed(PadButton::Select) && select_is_ours()) return use_button(app);
             // The Options' tiles as ours (app/options_tiles.h), before the keys reach the page.
             if (player_) options_tiles_.tidy(*runtime_);
+            consumption_options_.tidy(*runtime_, app.config(), [&app] { app.save_config(); }, net::lobby().active());
             if (app.db()) arcade_options_.tidy(*runtime_, *app.db(), app.config(), [&app] { app.save_config(); });
             // A button configuration or the Screen page: its table is hidden (hide_key_table); Cross (or Circle) is the button in its place,
             // Triangle (and Square) the page's Cancel, back to the Options; nothing else reaches the page.
@@ -656,6 +658,10 @@ private:
             const menu::Runtime::Pad pad = menu_runtime_pad(app.menu_pad());
             for (int i = 0; i < steps; ++i) {
                 runtime_->set_pad(pad), runtime_->update();
+                // The scripts animate popup positions. Apply the expanded layout before placing
+                // the cursor, as well as before drawing and hit-testing the widgets.
+                if (app.db()) arcade_options_.tidy(*runtime_, *app.db(), app.config(), [&app] { app.save_config(); });
+                consumption_options_.tidy(*runtime_, app.config(), [&app] { app.save_config(); }, net::lobby().active());
                 // A cross transition covering the page and waiting covered: the pointer stays where it was, and goes to the
                 // next page's focus once that page comes in (a recording of the original's GT mode pages; ❓ the program's
                 // mechanism is not read).
@@ -825,6 +831,7 @@ private:
         ui.fill(0, 0, ui.width(), Ui::kHeight, {0, 0, 0});
         if (player_ && table_hidden()) hide_key_table(); // (from the page's first picture)
         if (player_) options_tiles_.tidy(*runtime_);
+        consumption_options_.tidy(*runtime_, app_->config(), [this] { app_->save_config(); }, net::lobby().active());
         if (app_->db()) arcade_options_.tidy(*runtime_, *app_->db(), app_->config(), [this] { app_->save_config(); });
         const Uint64 t0 = SDL_GetTicksNS();
         if (advertise_ && advertise_->active()) return advertise_->draw(x, scale);
@@ -1407,6 +1414,7 @@ private:
     bool player_ = false; // the game itself
     OptionsTiles options_tiles_; // the Options' Screen and Settings tiles
     ArcadeOptions arcade_options_;
+    ConsumptionOptions consumption_options_;
     bool full_ = false, start_run_ = false, start_boot_ = false;
     std::string start_photo_, start_car_;
     std::unique_ptr<PhotoFaces> photos_; // a photo's preview (Photo Lab)

@@ -183,6 +183,8 @@ public:
             else if (k == "course") course_ = v;
             else if (k == "laps") rules_.laps = std::clamp(std::atoi(v.c_str()), 1, 99);
             else if (k == "wear") rules_.tire_wear = v != "0";
+            else if (k == "wear_rate") rules_.consumption.tires = race::Consumption::parse(v);
+            else if (k == "fuel_rate") rules_.consumption.fuel = race::Consumption::parse(v);
             else if (k == "boost") rules_.boost = std::atoi(v.c_str());
             else if (k == "car") c.label = v;
             else if (k == "paint") c.paint = u8(std::atoi(v.c_str()));

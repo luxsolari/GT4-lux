@@ -1,4 +1,5 @@
 #pragma once
+#include "gt4r/race/consumption.h"
 
 // An online race as the lobby hands it to the race screen (docs/specs/net.md "Lobby"): plain data.
 // The lobby decodes the players' cars from their descriptors (net/car_choice.h) and the host's rules
@@ -42,6 +43,7 @@ struct RaceRules {
     int penalty = 0;        // penalty_type: 0 none, 1 a speed limit, 2 the pit lane
     int heavy = 0;          // LAN_heavy: the network's load
     int ghost_ping_ms = 150; // a pair whose round trip is above this does not collide (0: always collide)
+    race::Consumption consumption; // host's independent tire/fuel overrides
 };
 
 struct OnlineRace {

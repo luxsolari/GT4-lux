@@ -77,6 +77,7 @@ struct Member {
     LobbyLimits limits;
     bool cpu_cars = false; // its game knows the host's CPU cars (none of an older one)
     bool expanded_field = false; // understands fields larger than the original six
+    bool consumption_rates = false; // understands independent tire/fuel multipliers
     bool operator==(const Member& o) const;
 };
 // A block of at most 1 KB; nullopt for another version's or a malformed one.

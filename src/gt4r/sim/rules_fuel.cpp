@@ -52,6 +52,7 @@ void fuel_use(ex::Car& c, FuelState& f, u8 gearbox_kind, F torque) {
     F burnt = f.rate / F::raw(0x4A229900);
     burnt = burnt * power;
     burnt = burnt * c.dt;
+    if (f.consumption_multiplier != kOne) burnt = burnt * f.consumption_multiplier;
     f.used = f.used + burnt;
     if (kZero < f.capacity && c.hold == 0) {
         const F v = f.fuel - burnt;

@@ -27,6 +27,7 @@
 #include "gt4r/app/menu_painter.h"
 #include "gt4r/app/game_options.h"
 #include "gt4r/app/options_tiles.h"
+#include "gt4r/app/consumption_options.h"
 #include "gt4r/app/qualifying_button.h"
 #include "gt4r/app/replay_picture.h"
 #include "gt4r/app/race_common.h"
@@ -5548,6 +5549,7 @@ public:
                     if (const std::optional<db::RaceEvent> e = db::RaceEvents(*sdb, [vfs](const std::string& path) { return vfs->read(path); }).event(setup_.race))
                         setup_.event_row = e->bytes;
         }
+        select_consumption(app);
         // A saved replay: its course and cars, then its steps played.
         std::optional<race::ReplayFile> saved;
         if (!setup_.entries_file.empty()) load_entries(app, setup_);
@@ -5854,6 +5856,9 @@ public:
         if (race_ && menus_) race_->set_ghost_option(menu::settings_of(menus_->game()).ghost);
         if (!race_ || !race_->install_suspension(cp))
             throw FormatError(error_.empty() ? "Could not restore suspended race state." : error_);
+        const auto consumption = race::Consumption::from(race_->world().setup().options);
+        consumption.store(setup_.options);
+        if (menus_) consumption.store(menus_->game().options);
         if (sequence_ == "single_race" && !setup_.is_quick_race) {
             const auto& options = race_->world().setup().options;
             if (const auto it = options.find("gt4r_arcade_qualifying"); it != options.end()) {
@@ -8232,6 +8237,7 @@ private:
     // custom cameras and steering wheel settings before the next run.
     void options_back() {
         setup_.options = menus_->game().options;
+        select_consumption(app_);
         menu::GameSettings next = menu::settings_from(setup_.options);
         // Only changed options replace choices already made for this race, including Quick Tune and a custom lap count.
         if ((sequence_ == "single_race" || sequence_ == "time_trial") && !menus_->is_prologue()) {
@@ -8534,11 +8540,13 @@ private:
         try {
             // The Options (app/options_tiles.h): Screen and Settings ask, OK opens ours over the race.
             options_tiles_.tidy(*menus_);
+            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online));
             send_menu_keys(*menus_, m);
             if (painter_) painter_->pointer(app, *menus_); // (taps and drags on the pages, as on the menus' own screen)
             options_tiles_.take_accept(*menus_);
             step_menus(app, dt);
             options_tiles_.tidy(*menus_); // (drawn as ours after the page's own changes this picture)
+            consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online));
             if (const OptionsTiles::Tile tile = options_tiles_.take_wanted(); tile == OptionsTiles::Tile::Screen) return app.push(make_settings_screen(app, kDisplayPage));
             else if (tile == OptionsTiles::Tile::Controller) return app.push(make_controls_screen(app, 0, true, ControlsSection::Top, running_game_options(menus_->game())));
         } catch (const std::exception& e) {
@@ -9080,6 +9088,18 @@ private:
         setup_.grid_slots = options.grid(setup_.cars, options.place < 0 && !options.qualifying ? std::random_device{}() : 0);
         LOG_INFO("Drive: Arcade grid: player %d of %d%s", setup_.grid_slots[0] + 1, setup_.cars,
                  options.qualifying ? " (by qualifying)" : options.place < 0 ? " (random)" : "");
+    }
+
+    void select_consumption(App& app) {
+        race::Consumption values;
+        if (setup_.online) values = setup_.online->rules.consumption;
+        else if (!setup_.is_quick_race && app.db() && !app.db()->prologue()) {
+            if (sequence_ == "single_race") values = race::Consumption::load(app.config(), "arcade");
+            else if (sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice")
+                values = race::Consumption::load(app.config(), "races");
+        }
+        values.store(setup_.options);
+        if (menus_) values.store(menus_->game().options);
     }
 
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its
@@ -9975,6 +9995,7 @@ private:
     }
     menu::Runtime* menus_ = nullptr;    // the race's menus run on these (from the menus that asked)
     OptionsTiles options_tiles_;        // the Options' Screen and Settings tiles there
+    ConsumptionOptions consumption_options_;
     std::unique_ptr<menu::Runtime> own_menus_; // a scripted run's
     std::string sequence_;              // the race sequence ("single_race")
     std::unique_ptr<MenuPainter> painter_;

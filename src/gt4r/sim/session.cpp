@@ -514,6 +514,15 @@ void Session::set_fuel(size_t i, gt3r::ee::F liters) {
     gx_[i].drive.fuel.fuel = liters, gx_[i].aids.fuel = liters;
 }
 
+void Session::set_consumption_rates(int tires, int fuel) {
+    using gt3r::ee::F;
+    tire_wear_multiplier_ = F(tires < 0 ? 1.0f : float(std::clamp(tires, 0, 20)) * 0.5f);
+    for (auto& g : gx_) {
+        g.drive.fuel.consumption_multiplier = F(fuel < 0 ? 1.0f : float(std::clamp(fuel, 0, 20)) * 0.5f);
+        g.drive.fuel.consumption_override = fuel >= 0;
+    }
+}
+
 int Session::penalty_seconds(size_t i) const {
     if (i >= cars_.size() || cars_[i].finished != 0) return 0;
     const int steps = prologue_ ? prologue_feel_[i].penalty : gt4_rules_ ? gx_[i].aids.start_count : 0;
@@ -1088,7 +1097,7 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
         if (gt4_rules_) {
             // Phases 20 .. 22: the tire wear (0x352EA0, by the race's wear rules), the pit flags (0x353218's: the computer
             // drivers' pit flow, sim/ai), the flaps (0x35A678).
-            rules::tire_wear(c, gx_[i].wear, gx_[i].tires, layouts_[i], tables_.wear, online_test_); // (0x352EA0)
+            rules::tire_wear(c, gx_[i].wear, gx_[i].tires, layouts_[i], tables_.wear, online_test_, tire_wear_multiplier_); // (0x352EA0)
             rules::flaps(c, layouts_[i], random_state_, online_test_);
         } else { // phases 20 .. 22 (0x3BBBB8, 0x3BBD80 with the race's conductor's pit rule, 0x3C26F0)
             prologue::tire_wear(c, prologue_cars_[i], race_.prep.wear);
@@ -1399,6 +1408,7 @@ std::unique_ptr<Session> Session::solo(size_t car) const {
     s->hold_heading_ = {hold_heading_[car]};
     s->line_heading_ = {line_heading_[car]};
     s->tables_ = tables_, s->start_tables_ = start_tables_;
+    s->tire_wear_multiplier_ = tire_wear_multiplier_;
     s->start_counters_ = {start_counters_[car]};
     s->pace_kmh_ = {pace_kmh_[car]};
     s->gt4_ready_ = gt4_ready_, s->gt4_rules_ = gt4_rules_, s->japan_ = japan_, s->simplified_chinese_ = simplified_chinese_, s->online_test_ = online_test_, s->pit_rule_ = pit_rule_;

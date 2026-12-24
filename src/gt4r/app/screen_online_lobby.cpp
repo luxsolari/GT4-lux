@@ -132,7 +132,7 @@ private:
         enum : int { Start = kPageStart, Lobby = kPageLobby, Cars = kFirstSidePage, Courses, Rules, Tires, Tuning, Cpu };
     };
     // Our rows of the lobby page.
-    enum Row { kCpu, kWear, kBoost, kRules, kAllowedTires, kCar, kColor, kTires, kTuning, kGearbox, kAsm, kTcs };
+    enum Row { kCpu, kWear, kBoost, kRules, kAllowedTires, kCar, kColor, kTires, kTuning, kGearbox, kAsm, kTcs, kFuel };
     enum StartRow { kStartAsm, kStartTcs };
 
     // ---- The disc and the saved game.
@@ -300,7 +300,7 @@ private:
     // ---- The lobby page.
 
     Layout lobby_layout() const override {
-        return {{kCpu}, {kWear, kBoost, kRules, kAllowedTires}, {kCar, kColor, kTires, kTuning, kGearbox, kAsm, kTcs}};
+        return {{kCpu}, {kWear, kFuel, kBoost, kRules, kAllowedTires}, {kCar, kColor, kTires, kTuning, kGearbox, kAsm, kTcs}};
     }
 
     LobbyRow lobby_row(int id) override {
@@ -316,7 +316,12 @@ private:
                              host ? "{Cross}: edit lineup   {Left/Right}: remove / add CPU cars" : "{Cross}: view lineup");
             break;
         case kWear:
-            r = lobby_row_of(kWear, "Tire wear", race.tire_wear ? "On" : "Off", host, host, race.tire_wear ? "Pit for fresh tires" : "");
+            r = lobby_row_of(kWear, "Tire wear", race::Consumption::labels[race::Consumption::index(race.consumption.tires)], host, host,
+                             race.consumption.tires < 0 ? (race.tire_wear ? "Original: wear on" : "Original: wear off") : "Host's rate for every car");
+            break;
+        case kFuel:
+            r = lobby_row_of(kFuel, "Fuel consumption", race::Consumption::labels[race::Consumption::index(race.consumption.fuel)], host, host,
+                             "Host's rate for every car");
             break;
         case kBoost: r = lobby_row_of(kBoost, "Boost", kBoostNames[std::clamp(race.boost, 0, 2)], host, host); break;
         case kRules:
@@ -397,10 +402,13 @@ private:
             push_cpu();
             break;
         case kWear:
+        case kFuel: {
             if (!host || (!h && !cross)) break;
-            rules_.tire_wear = !rules_.tire_wear;
+            int& value = id == kWear ? rules_.consumption.tires : rules_.consumption.fuel;
+            value = race::Consumption::rates[std::clamp(race::Consumption::index(value) + (h < 0 ? -1 : 1), 0, 7)];
             settings_changed();
             break;
+        }
         case kBoost:
             if (!host || !h) break;
             rules_.boost = std::clamp(rules_.boost + (h > 0 ? 1 : -1), 0, 2);
@@ -1237,6 +1245,7 @@ private:
         limits_.aspiration = u8(std::clamp(number("aspiration", 0), 0, net::kAspirationRules));
         limits_.tires = u16(number("allowed_tires", net::kAllTires) & net::kAllTires);
         rules_.tire_wear = number("tire_wear", 0) != 0;
+        rules_.consumption = race::Consumption::load(cfg, "online");
         rules_.boost = std::clamp(number("boost", 0), 0, 2);
         rules_.laps = laps_, rules_.ghost_ping_ms = ghost_ms_;
         automatic_ = cfg.get("online", "gearbox").value_or("at") != "mt";
@@ -1277,6 +1286,8 @@ private:
         cfg.set("online", "aspiration", std::to_string(limits_.aspiration));
         cfg.set("online", "allowed_tires", std::to_string(limits_.tires));
         flag("tire_wear", rules_.tire_wear);
+        cfg.set("online", "tire_wear_rate", race::Consumption::values[race::Consumption::index(rules_.consumption.tires)]);
+        cfg.set("online", "fuel_consumption_rate", race::Consumption::values[race::Consumption::index(rules_.consumption.fuel)]);
         cfg.set("online", "boost", std::to_string(rules_.boost));
         cfg.set("online", "gearbox", automatic_ ? "at" : "mt");
         flag("asm", asm_on_), flag("tcs", tcs_on_);

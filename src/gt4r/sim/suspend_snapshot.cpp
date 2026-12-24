@@ -1164,7 +1164,13 @@ struct SessionAccess {
         for (size_t i = 0; i < n; ++i) {
             const CarSnapshot& c = cars[i];
             s.cars_[i] = c.car;
+            // Host consumption settings are reconstruction constants from WorldSetup::options,
+            // not console-state fields in SCAR. Keep them when installing a decoded snapshot.
+            const auto consumption = s.gx_[i].drive.fuel.consumption_multiplier;
+            const bool consumption_override = s.gx_[i].drive.fuel.consumption_override;
             s.gx_[i] = c.x;
+            s.gx_[i].drive.fuel.consumption_multiplier = consumption;
+            s.gx_[i].drive.fuel.consumption_override = consumption_override;
             s.blocks_[i] = c.block;
             s.bodies_[i] = c.body;
             sim::Session::Extra& x = s.extra_[i];

@@ -435,6 +435,11 @@ block carries the car's service after the record ("Service" above). The host's C
   The rules past the first ones follow the host's record in sections: `u8 'T'`, u16 the tire mask, only when it is not every
   kind; `u8 'R'`, u8 (1 no mod cars, 2 stock settings), u8 type, u8 drivetrain, u8 aspiration, only when one is set. A reader
   that knows none stops before them.
+  This fork appends `u8 'W'`, then tire and fuel consumption rates as two bytes, each the half-unit
+  value plus one (`0` original, `1` off, `2` 0.5x, `3` 1x, `5` 2x, `7` 3x, `11` 5x, `21` 10x).
+  Every new member advertises this section; only the host's values set the race. Unknown rates or a
+  truncated section are rejected. Explicit consumption overrides block launch until every member
+  advertises support; Original remains compatible with the older rules.
 - **Each player's car**: a garage car of the saved game with its parts, settings and condition (`menu::garage_choices`), or a
   car of the disc or a mod in a paint of its own; its gearbox and aids, and the game's steering aids (`menu::driving_aids`).
   Its tires: its own, or a kind of which it has a part on either axle that the host allows (`CarBuilder::tire_choices`; the

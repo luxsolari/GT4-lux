@@ -1,4 +1,5 @@
 #pragma once
+#include "gt4r/race/consumption.h"
 
 // A race's world as the Drive screen shows it: the course, the cars on the simulation behind
 // race/simulation.h, their sounds, and everything the view draws around them (the sun, the lamps'
@@ -724,8 +725,9 @@ public:
     void set_gearbox(bool automatic, size_t player = 0);
     // Keep the options with the next run's recording. Only a change of rules needs a new simulation.
     bool set_run_options(int laps, const std::vector<u8>& event_row, const WorldSetup::Options& options) {
+        const bool consumption_changed = race::Consumption::from(setup_.options) != race::Consumption::from(options);
         setup_.options = options;
-        if (setup_.laps == laps && setup_.event_row == event_row) return false;
+        if (setup_.laps == laps && setup_.event_row == event_row && !consumption_changed) return false;
         setup_.laps = laps;
         setup_.event_row = event_row;
         return true;

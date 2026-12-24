@@ -502,6 +502,12 @@ TEST(net_lobby_expanded_field) {
     CHECK(a.waiting_for().find("32-car") != std::string::npos);
     b.change([](net::Member& m) { m.expanded_field = true; });
     CHECK(pump({&p.a, &p.b}, [&] { return a.waiting_for().empty(); }));
+    a.change([](net::Member& m) { m.rules.consumption = {6, 10}; }); // 3x tires, 5x fuel
+    b.change([](net::Member& m) { m.consumption_rates = false; });
+    CHECK(pump({&p.a, &p.b}, [&] { return !a.member(1).consumption_rates; }));
+    CHECK(a.waiting_for().find("consumption-rate") != std::string::npos);
+    b.change([](net::Member& m) { m.consumption_rates = true; });
+    CHECK(pump({&p.a, &p.b}, [&] { return a.waiting_for().empty() && b.host_member().rules.consumption.fuel == 10; }));
     a.want_race("tsukuba");
     std::optional<net::OnlineRace> ra, rb;
     CHECK(pump({&p.a, &p.b}, [&] {
@@ -512,9 +518,29 @@ TEST(net_lobby_expanded_field) {
     CHECK(ra && rb);
     if (ra && rb) {
         CHECK(ra->cars.size() == 32 && rb->cars.size() == 32);
+        CHECK(ra->rules.consumption == rb->rules.consumption && ra->rules.consumption.tires == 6 && ra->rules.consumption.fuel == 10);
         for (size_t i = 0; i < ra->cars.size() && i < rb->cars.size(); ++i)
             CHECK(ra->cars[i].id == rb->cars[i].id && ra->cars[i].paint == rb->cars[i].paint);
     }
+}
+
+TEST(net_lobby_consumption_records) {
+    for (int tires : race::Consumption::rates) for (int fuel : race::Consumption::rates) {
+        net::Member member;
+        member.expanded_field = true, member.consumption_rates = true;
+        member.rules.consumption = {tires, fuel};
+        const Bytes bytes = net::encode_member(member, true);
+        const auto decoded = net::decode_member(bytes);
+        CHECK(decoded && decoded->consumption_rates && decoded->rules.consumption == member.rules.consumption);
+        Bytes broken = bytes;
+        broken.back() = 255;
+        CHECK(!net::decode_member(broken));
+        broken = bytes;
+        broken.pop_back();
+        CHECK(!net::decode_member(broken));
+    }
+    const auto legacy = net::decode_member(net::encode_member(net::Member{}, true));
+    CHECK(legacy && !legacy->consumption_rates && legacy->rules.consumption == race::Consumption{});
 }
 
 TEST(net_lobby_host_leaves) {
