@@ -30,6 +30,7 @@
 #include "gt4r/app/menu_slides.h"
 #include "gt4r/app/online.h"
 #include "gt4r/app/options_tiles.h"
+#include "gt4r/app/arcade_options.h"
 #include "gt4r/app/photo_faces.h"
 #include "gt4r/app/presence.h"
 #include "gt4r/net/lobby.h"
@@ -618,6 +619,7 @@ private:
             if (player_ && keys_on && m.pressed(PadButton::Select) && select_is_ours()) return use_button(app);
             // The Options' tiles as ours (app/options_tiles.h), before the keys reach the page.
             if (player_) options_tiles_.tidy(*runtime_);
+            if (app.db()) arcade_options_.tidy(*runtime_, *app.db(), app.config(), [&app] { app.save_config(); });
             // A button configuration or the Screen page: its table is hidden (hide_key_table); Cross (or Circle) is the button in its place,
             // Triangle (and Square) the page's Cancel, back to the Options; nothing else reaches the page.
             const bool key_page = player_ && table_hidden();
@@ -823,6 +825,7 @@ private:
         ui.fill(0, 0, ui.width(), Ui::kHeight, {0, 0, 0});
         if (player_ && table_hidden()) hide_key_table(); // (from the page's first picture)
         if (player_) options_tiles_.tidy(*runtime_);
+        if (app_->db()) arcade_options_.tidy(*runtime_, *app_->db(), app_->config(), [this] { app_->save_config(); });
         const Uint64 t0 = SDL_GetTicksNS();
         if (advertise_ && advertise_->active()) return advertise_->draw(x, scale);
         if (live_drawer_) {
@@ -1403,6 +1406,7 @@ private:
     int project_sel_ = 0, page_sel_ = 0, state_ = 0;
     bool player_ = false; // the game itself
     OptionsTiles options_tiles_; // the Options' Screen and Settings tiles
+    ArcadeOptions arcade_options_;
     bool full_ = false, start_run_ = false, start_boot_ = false;
     std::string start_photo_, start_car_;
     std::unique_ptr<PhotoFaces> photos_; // a photo's preview (Photo Lab)

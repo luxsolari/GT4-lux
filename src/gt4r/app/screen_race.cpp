@@ -64,6 +64,7 @@
 #include "gt4r/race/result_pages.h"
 #include "gt4r/race/opponent_class.h"
 #include "gt4r/race/field_size.h"
+#include "gt4r/race/arcade_options.h"
 #include <random>
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/split_lists.h"
@@ -546,7 +547,8 @@ void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
         if (asked.field_size == 0 && !sdb->prologue() &&
             (sequence == "single_race" || sequence == "solo_event" || sequence == "championship" || sequence == "practice") &&
             !sdb->mod_events().rules(q.race)) {
-            asked.field_size = std::clamp(std::atoi(app.config().get("races", "field_size").value_or("0").c_str()), 0, 32);
+            asked.field_size = sequence == "single_race" ? race::ArcadeOptions::load(app.config()).field_size :
+                std::clamp(std::atoi(app.config().get("races", "field_size").value_or("0").c_str()), 0, 32);
         }
         menu::RaceRequest entrants = q;
         const int places = event ? sim::ai::grid_places(events, *event, asked) : q.max_entry;
@@ -5419,6 +5421,7 @@ public:
                     else if (std::optional<std::vector<int>> places = sequence_ == "championship" ? menu::championship_start_places(*menus_, grid_entries()) : std::nullopt)
                         setup_.grid_slots = std::move(*places);
                     else mod_event_grid(app, q);
+                    if (!chosen->quick_race && !chosen->online) arcade_grid(app);
                     if (chosen->skills.size() == setup_.opponents.size() + 1)
                         for (size_t i = 0; i < chosen->skills.size() && i < setup_.pace.skill_corner.size(); ++i) {
                             setup_.pace.skill_corner[i] = chosen->skills[i][0], setup_.pace.skill_brake[i] = chosen->skills[i][1];
@@ -5538,6 +5541,7 @@ public:
             // An event's grid from its pool (`race=<label>`, no `opponents`).
             if (!setup_.race.empty() && setup_.opponents.empty() && setup_.cars > 1) draw_grid(app, setup_, q);
             mod_event_grid(app, q);
+            arcade_grid(app);
             if (sequence_ == "single_race" && !setup_.event_row.empty()) apply_arcade_options(setup_);
             if (!setup_.race.empty() && setup_.event_row.empty()) // (a race of one car: its event's rules)
                 if (db::SpecDb* sdb = app.db())
@@ -5695,8 +5699,11 @@ public:
                 hud_->draw_map_on_screen(dst.x, dst.y, k, marks, opacity);
             };
             const auto* event_rules = app.db() ? app.db()->mod_events().rules(setup_.race) : nullptr;
-            if ((chosen && chosen->qualifying) || (event_rules && event_rules->qualifying && setup_.cars > 1)) {
-                // Custom races and created events: Free Qualify first, Exit ends it, then the race's menus.
+            const auto arcade_qualify = setup_.options.find("gt4r_arcade_qualifying");
+            const bool arcade_first = sequence_ == "single_race" && !setup_.is_quick_race && !setup_.online &&
+                arcade_qualify != setup_.options.end() && std::get<s32>(arcade_qualify->second) != 0;
+            if (setup_.cars > 1 && ((chosen && chosen->qualifying) || arcade_first || (event_rules && event_rules->qualifying))) {
+                // Free Qualify first; Exit ends it, then the race's menus.
                 LOG_INFO("Drive: a Free Qualify first");
                 free_qualify(app);
             } else
@@ -5847,6 +5854,13 @@ public:
         if (race_ && menus_) race_->set_ghost_option(menu::settings_of(menus_->game()).ghost);
         if (!race_ || !race_->install_suspension(cp))
             throw FormatError(error_.empty() ? "Could not restore suspended race state." : error_);
+        if (sequence_ == "single_race" && !setup_.is_quick_race) {
+            const auto& options = race_->world().setup().options;
+            if (const auto it = options.find("gt4r_arcade_qualifying"); it != options.end()) {
+                setup_.options[it->first] = it->second;
+                if (menus_) menus_->game().options[it->first] = it->second;
+            }
+        }
         // The restored run was built without a start of its own (the snapshot holds where it is): the next run on this screen
         // builds the race again (rebuild_resumed). The player's settings stay the player's; without the menus, Exit leaves.
         resumed_ = true;
@@ -9056,6 +9070,18 @@ private:
                  m->qualifying ? " (position choice ignored for qualifying)" : m->place < 0 ? " (random)" : "");
     }
 
+    void arcade_grid(App& app) {
+        if (sequence_ != "single_race" || !app.db() || app.db()->prologue()) return;
+        const race::ArcadeOptions options = race::ArcadeOptions::load(app.config());
+        setup_.options["gt4r_arcade_qualifying"] = s32(options.qualifying);
+        // The quick menu refreshes setup_.options from the runtime. The world record also keeps
+        // this choice for resume, rather than applying a newly selected Arcade configuration.
+        if (menus_) menus_->game().options["gt4r_arcade_qualifying"] = s32(options.qualifying);
+        setup_.grid_slots = options.grid(setup_.cars, options.place < 0 && !options.qualifying ? std::random_device{}() : 0);
+        LOG_INFO("Drive: Arcade grid: player %d of %d%s", setup_.grid_slots[0] + 1, setup_.cars,
+                 options.qualifying ? " (by qualifying)" : options.place < 0 ? " (random)" : "");
+    }
+
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its
     // race equipment (none: as sold).
     std::vector<std::pair<std::string, std::optional<sim::Equipment>>> grid_entries() const {
@@ -9509,6 +9535,9 @@ private:
 
     bool large_field() const { return race_ && race_->car_count() > 6 && !is_license(sequence_); }
     bool qualifying_available() const {
+        const auto arcade = setup_.options.find("gt4r_arcade_qualifying");
+        if (sequence_ == "single_race" && !setup_.is_quick_race &&
+            arcade != setup_.options.end() && std::get<s32>(arcade->second) == 0) return false;
         return quick_ && !option_ && !online_ && menus_ && race_ && race_->car_count() > 1 && quick_grid_page() &&
                (sequence_ == "single_race" || sequence_ == "solo_event" || sequence_ == "championship") &&
                menu::quick_work(menus_->game()).get("IsSessionFinished") == 0;

@@ -761,8 +761,8 @@ private:
         {
             std::vector<std::pair<std::string, std::string>> fields{{"0", "Event's original field"}};
             for (int cars = 1; cars <= 32; ++cars) fields.emplace_back(std::to_string(cars), std::to_string(cars) + " cars");
-            config_row(app, "Default field size", "races", "field_size", fields, "0");
-            rows_.rows.back().tag = "Next Arcade / GT race; custom grids and kept championships keep their field";
+            config_row(app, "GT Mode field size", "races", "field_size", fields, "0");
+            rows_.rows.back().tag = "Next GT race; Arcade uses Driving Options; created events and kept championships keep their field";
         }
         config_row(app, "Views", "cameras", "race_views", {{"original", "Original views"}, {"all", "All"}}, "original");
         config_row(app, "Camera shake", "cameras", "in_car_shake", {{"off", "Off"}, {"on", "Original"}}, "on");

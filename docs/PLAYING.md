@@ -147,8 +147,17 @@ Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II 
 
 ### Expanded race fields in this fork
 
-**Settings → Views & replays → Default field size** selects the total cars (1–32) for the next ordinary
-Arcade, Gran Turismo event, championship or practice race. “Event's original field” retains its normal count.
+Arcade's native **Driving Options** popup, after choosing the car and paint, contains:
+
+- **Field size**: total cars including you, up to 32.
+- **Qualifying**: On starts Free Qualify before the race. Exit qualifying to return to the race menu;
+  the native timing-board button lets you qualify again. Off hides that button.
+- **Start position**: Last, Pole or Random. With qualifying on it is disabled and reads “By qualifying”.
+
+These choices are remembered independently under `[arcade]` in `config.ini` (`field_size`, `qualifying`,
+`place`); defaults are six cars, qualifying off and last place. With one car, qualifying and position are disabled.
+**Settings → Views & replays → GT Mode field size** selects the total cars (1–32) for the next ordinary
+Gran Turismo event, championship or practice race. “Event's original field” retains its normal count.
 Full six-car circuits can expand to 32; single-car and two-car layouts retain their own capacity.
 Custom race grids and an already-kept championship retain their chosen entrants. Created events use
 their own opponent count.
@@ -163,7 +172,7 @@ matching and road/racing category. A championship keeps its first generated line
 Each created race can enable **Qualifying**, including single-race events. **Your place** offers Last, Pole
 and Random; it is disabled while qualifying is enabled. Qualifying uses a neutral initial grid and its lap
 times determine the race grid. Exit from the qualifying run returns to the race menu. The ordinary
-Arcade/GT pre-race action row also offers the native **Qualifying** timing-board button, so the event
+GT pre-race action row also offers the native **Qualifying** timing-board button, so the event
 need not be a championship. It uses the normal controller focus and mouse/tap activation.
 Custom race likewise offers Random after the numbered starting positions, and shows “By qualifying” when
 qualifying overrides that choice.
