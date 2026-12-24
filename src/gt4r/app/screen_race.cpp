@@ -6026,6 +6026,8 @@ public:
             bool leave = false;
             if (large_field()) {
                 race_->board().follow(race_->flow());
+                if (sequence_ == "championship" && menus_ && m.pressed(PadButton::Square))
+                    field_result_mode_ = (field_result_mode_ + 1) % 3;
                 move_field_cursor(m);
                 leave = m.pressed(PadButton::Cross) && !online_;
             } else if (result_) {
@@ -6228,9 +6230,10 @@ public:
     // Another window in front: the player's input stops coming, so the race he drives waits (with the motors and the wheel
     // still), unless his controllers are read in the background.
     void on_event(App& app, const SDL_Event& e) override {
-        if (e.type == SDL_EVENT_MOUSE_WHEEL && large_field() && ((quick_ && field_open_ && !option_) || results_shown())) {
+        if (e.type == SDL_EVENT_MOUSE_WHEEL && large_field() && ((quick_ && !option_ && quick_grid_page()) || results_shown())) {
             const float wheel = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
-            field_cursor_ = std::clamp(field_cursor_ - int(std::lround(wheel * 3)), 0, int(race_->car_count()) - 1);
+            if (quick_) turn_quick_page(wheel > 0 ? -1 : wheel < 0 ? 1 : 0);
+            else field_cursor_ = std::clamp(field_cursor_ - int(std::lround(wheel * 3)), 0, int(race_->car_count()) - 1);
             return;
         }
         if (editor_) { // the camera editor takes the pointer (and the race never pauses)
@@ -6366,12 +6369,12 @@ public:
             }
             // The race's menus over the scene.
             const float scale = float(Ui::kHeight) / 480.0f, x = (ui.width() - 640 * scale) / 2;
-            if (painter_ && !(large_field() && field_open_ && !option_)) painter_->draw(*menus_, x, scale);
+            const bool field_page = page_quick_field();
+            if (painter_) painter_->draw(*menus_, x, scale);
             if (const float cover = menus_->fade_cover(); cover > 0) ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
-            if (large_field() && !option_) {
-                if (field_open_) draw_field(ui, race_->has_run(), true);
-                else ui.footer("{Select}: full field");
-            }
+            if (field_page) ui.footer("{L1}/{R1}: grid page  " + std::to_string(quick_first_ + 1) + "-" +
+                std::to_string(std::min(quick_first_ + 6, int(menu::quick_work(menus_->game()).rows.size()))) +
+                " / " + std::to_string(menu::quick_work(menus_->game()).rows.size()));
             last_frame_ns_ = 0; // (the race's frame times count the race's frames only)
             return;
         }
@@ -6634,13 +6637,22 @@ private:
         // sector bars, the gap strip's cars.
         std::vector<RaceHud::MovieExternal> ext;
         hud_->draw_movie(*monitor_movie_, *monitor_, &ext);
+        if (large_field()) {
+            std::vector<int> places;
+            int selected = -1;
+            for (size_t i = 0; i < monitor_rows_.size(); ++i) {
+                places.push_back(race_->flow().place(monitor_rows_[i]));
+                if (monitor_rows_[i] == race_->focused()) selected = int(i);
+            }
+            hud_->draw_monitor_places(places, selected);
+        }
         std::vector<RaceWorld::Icon> icons;
         for (const RaceHud::MovieExternal& e : ext) {
             if (e.name == "CURRENTCAR_ICON") icons.push_back({race_->focused(), e.x, e.y, e.opacity, true, false, e.h});
             // The gap strip's cars, the rows' paint chips.
             if (e.name.rfind("CARPOS_", 0) == 0) {
                 const size_t at = size_t(e.name.back() - 'A');
-                if (at < race_->flow().order().size()) icons.push_back({race_->flow().order()[at], e.x, e.y, e.opacity, false, false, e.h});
+                if (at < monitor_rows_.size()) icons.push_back({monitor_rows_[at], e.x, e.y, e.opacity, false, false, e.h});
             }
             // A row's sector bars (0x3D7930 "sector": the external's box cut in the lap's sections, each in its colour, a
             // 0x80C8C8C8 strip over the box's lowest fifth under the car's section now). Under the map's panel while it
@@ -6648,11 +6660,11 @@ private:
             if (e.name == "sector" && !monitor_map_) {
                 const size_t row = size_t(std::clamp(int(std::lround((e.y - 200) / 32)), 0, 5));
                 const int n = race_->sections();
-                if (row < race_->flow().order().size() && n > 0)
+                if (row < monitor_rows_.size() && n > 0)
                     for (const race::StrobeMovie::External& x : monitor_movie_->externals)
                         if (x.name == "sector") {
                             using gt3r::ee::F;
-                            const size_t car = race_->flow().order()[row];
+                            const size_t car = monitor_rows_[row];
                             const float x0 = e.x + x.x0 * e.scale, y0 = e.y + x.y0 * e.scale, y1 = e.y + x.y1 * e.scale;
                             const F w = F(x.x1 * e.scale) - F(x.x0 * e.scale), nf = gt3r::ee::int_to_f(n), step = w / nf;
                             const int now = race_->car_section(car);
@@ -6669,7 +6681,7 @@ private:
             }
             if (e.name == "chip") {
                 const size_t row = size_t(std::clamp(int(std::lround((e.y - 189) / 32)), 0, 5));
-                if (row < race_->flow().order().size()) hud_->draw_chip(e.x - 5, e.y - 16, 10, 32, race_->world().paint_chip(race_->flow().order()[row]));
+                if (row < monitor_rows_.size()) hud_->draw_chip(e.x - 5, e.y - 16, 10, 32, race_->world().paint_chip(monitor_rows_[row]));
             }
             if (e.name == "TIRE_PANEL") { // (the pit panel's cover, its 80 frames: the external "tire", the diagram and the gauge on it)
                 for (const race::StrobeMovie::External& x : monitor_movie_->externals)
@@ -6736,7 +6748,9 @@ private:
         auto show = [&](const std::string& path, bool on) { m.set(path, "_visible", V::boolean(on)); };
         // A car's letter: its place on the grid (A the front; GRID sprites' frames 1 .. 6).
         auto letter = [&](size_t car) { return std::clamp(race_->grid_place(car), 0, 5) + 1; };
-        text("CURRENTCAR", race_->car_short_name(me));
+        const bool expanded = race_->car_count() > 6;
+        text("CURRENTCAR", (expanded ? "#" + std::to_string(race_->grid_place(me) + 1) + " " : "") + race_->car_short_name(me));
+        show("CURRENTCARGRID", !expanded);
         m.call("CURRENTCARGRID", "gotoAndStop", {V::number(letter(me))});
         {
             const s64 t = std::max<s64>(0, f.time_ms()) / 1000;
@@ -6759,9 +6773,12 @@ private:
         }
         fill_pace(m);
         const std::vector<size_t>& order = f.order();
+        const auto focused = std::find(order.begin(), order.end(), me);
+        const size_t first = expanded && focused != order.end() ? size_t(focused - order.begin()) / 6 * 6 : 0;
+        monitor_rows_.assign(order.begin() + first, order.begin() + std::min(order.size(), first + 6));
         for (int r = 1; r <= 6; ++r) {
             const std::string bar = "BAR" + std::to_string(r);
-            const bool has = size_t(r - 1) < order.size();
+            const bool has = size_t(r - 1) < monitor_rows_.size();
             show(bar, true); // (a row without a car stays, blank: the original's one-car Practice)
             if (!has) {
                 for (const char* part : {".NAME", ".TIME", ".DIFF"}) text(bar + part, "");
@@ -6769,16 +6786,16 @@ private:
                 m.call(bar, "gotoAndStop", {V::number(1)});
                 continue;
             }
-            show(bar + ".GRID", true);
-            const size_t car = order[size_t(r - 1)];
-            text(bar + ".NAME", race_->car_short_name(car));
+            show(bar + ".GRID", !expanded);
+            const size_t car = monitor_rows_[size_t(r - 1)];
+            text(bar + ".NAME", (expanded ? "#" + std::to_string(race_->grid_place(car) + 1) + " " : "") + race_->car_short_name(car));
             const s64 last = f.car(car).last_lap_ms;
             const s64 best = f.car(car).best_lap_ms;
             // BARn.TIME shows the car's latest completed lap time (0x3DAA9C: entry +0x11DC),
             // while BARn.BEST shows the car's best lap time (0x3DAD04: 0x35E3F0).
             text(bar + ".TIME", last > 0 ? race::format_lap_time(last) : "--'--.---");
             const s64 gap = race_->gap_ms(car);
-            text(bar + ".DIFF", r == 1 || gap < 0 ? "" : race::format_lap_time(gap));
+            text(bar + ".DIFF", (first == 0 && r == 1) || gap < 0 ? "" : race::format_lap_time(gap));
             m.call(bar + ".GRID", "gotoAndStop", {V::number(letter(car))});
             m.call(bar, "gotoAndStop", {V::number(car == me ? 2 : 1)}); // (the followed car's row lit: 0x3DAF60, the monitor's +0x64)
             // L, P, Best (0x3DA7C8; under the map's panel, seen with Show Map): the lap (0x343B50: the crossings, at least 1, one less once
@@ -6801,7 +6818,7 @@ private:
             show(bar + ".BESTMARK", monitor_mark_[car] != 0);
         }
         show("MAP_PANEL", monitor_map_);
-        fill_gap_strip(order, me);
+        fill_gap_strip(monitor_rows_, me);
         // The pit panel (0x3DB7B8): the followed car's stops, up to three, the oldest first: the lap ("-" none) and the
         // tires fitted front and rear (TireShort_nn, "-" none). ❓ The tire wear diagram (TIRE_PANEL) it alternates with
         // is not shown.
@@ -6857,6 +6874,7 @@ private:
             m.set(pos, "_x", V::number(x));
             m.set(pos, "_visible", V::boolean(true));
             m.call(pos + ".GRID", "gotoAndStop", {V::number(car == me ? 2 * g + 2 : 2 * g + 1)});
+            m.set(pos + ".GRID", "_visible", V::boolean(race_->car_count() <= 6));
             // The pace-up mark (0x3DC2AC): the car gaining on the one ahead of it (0x3FA508).
             m.set(pos + ".PACEUP_MARK", "_visible", V::boolean(k > 0 && race_->pace_up(car, order[k - 1])));
             if (k > 0) {
@@ -7945,8 +7963,8 @@ private:
         race_->stand(guide, is_license(sequence_) && !prologue_hud_ ? license_code() : std::string());
         guide_page_ = guide, guide_told_ = false;
         quick_ = true, option_ = false, spectator_ = false, paused_ = false;
-        field_open_ = large_field();
-        if (field_open_) field_cursor_ = race_->has_run() ? std::max(0, race_->flow().place(0) - 1) : race_->entry(0).grid_place;
+        quick_first_ = 0;
+        quick_page_.reset();
         if (refill) fill_quick_work(can_replay);
         else menu::quick_work(menus_->game()).set("canReplay", can_replay);
         menu::quick_work(menus_->game()).set("dispGuidePage", guide ? 1 : 0); // (Prologue's lesson: its guide film's page)
@@ -8345,14 +8363,9 @@ private:
     }
 
     void update_quick(App& app, const MenuInput& m, double dt) {
-        if (large_field() && !option_) {
-            if (m.pressed(PadButton::Select)) {
-                field_open_ = !field_open_;
-                return;
-            }
-            if (field_open_) {
-                move_field_cursor(m);
-                if (m.pressed(PadButton::Cross) || m.pressed(PadButton::Triangle)) field_open_ = false;
+        if (large_field() && !option_ && quick_grid_page()) {
+            if (m.pressed(PadButton::L1) || m.pressed(PadButton::R1)) {
+                turn_quick_page(m.pressed(PadButton::R1) ? 1 : -1);
                 return;
             }
         }
@@ -9037,6 +9050,7 @@ private:
     void open_results(App& app) {
         result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear();
         if (large_field()) {
+            field_result_mode_ = 0;
             field_cursor_ = std::max(0, race_->flow().place(0) - 1);
             return;
         }
@@ -9237,6 +9251,88 @@ private:
     // The results: each car's place, name and time, the player's row marked. (A plain page in place of
     // the game's results movie.)
     // Large fields use a bounded viewport over the full race data, never QuickWork's six-row projection.
+    std::shared_ptr<menu::LiveWidget> quick_grid_page() const {
+        if (!menus_ || option_ || menus_->open_pages().empty()) return {};
+        const auto& page = menus_->open_pages().back();
+        return page->child("Grid1") && page->child("Grid6") ? page : nullptr;
+    }
+    void turn_quick_page(int direction) {
+        if (!quick_grid_page()) return;
+        const int count = int(menu::quick_work(menus_->game()).rows.size());
+        quick_first_ = std::clamp(quick_first_ + 6 * direction, 0, std::max(0, (count - 1) / 6 * 6));
+        quick_page_.reset();
+    }
+    // Rebind the disc's actual widgets; menu actions and their focus continue to run normally.
+    bool page_quick_field() {
+        if (!large_field()) return false;
+        const auto page = quick_grid_page();
+        if (!page) return false;
+        menu::QuickWork& work = menu::quick_work(menus_->game());
+        if (work.rows.size() <= 6) return false;
+        // Include the tune in the cache: a popup can change the player's values on the same page.
+        const int power = work.get("QuickTunePowerLevel"), weight = work.get("QuickTuneWeightLevel");
+        if (quick_page_.lock() == page && quick_values_ == work.ints) return true;
+        quick_values_ = work.ints;
+        script::Vm& vm = menus_->vm();
+        using V = script::Value;
+        const V native = vm.call(vm.lookup("main::menu::MQuickWork"), {});
+        const auto ask = [&](const char* method, int index) {
+            const V args[] = {V::integer(index), V::integer(1)};
+            return vm.call(vm.attribute(native, method), args);
+        };
+        for (int slot = 0; slot < 6; ++slot) {
+            const auto grid = page->child("Grid" + std::to_string(slot + 1));
+            if (!grid) continue;
+            const int index = quick_first_ + slot;
+            const bool has = size_t(index) < work.rows.size();
+            grid->set("visible", V::integer(has));
+            if (!has) continue;
+            const auto& row = work.rows[size_t(index)];
+            const bool player = index == work.get("playerGridNumber");
+            const auto text = [&](const char* name, const std::string& value) {
+                if (const auto face = grid->child(name)) {
+                    face->set("text", V::string(value));
+                    face->set_property("text_color", V::array({V::integer(player ? 255 : 220),
+                        V::integer(player ? 160 : 220), V::integer(player ? 0 : 220), V::integer(255)}));
+                }
+            };
+            text("GridNumber", row.unfinished ? "-" : std::to_string(index + 1));
+            text("CarName", ask("getGridCarName", index).to_string());
+            if (const auto face = grid->child("CarName"))
+                vm.call(vm.attribute(menu::widget_value(face), "abbreviate"), {});
+            if (const auto chip = grid->child("ColorChip")) {
+                const V args[] = {ask("getColorChipInfo", index)};
+                vm.call(vm.attribute(menu::widget_value(chip), "setColor"), args);
+            }
+            if (grid->child("PS")) {
+                int ps = int(ask("getPower", index).as_float());
+                if (player && sequence_ == "single_race") ps = ps * (100 + power) / 100;
+                const V args[] = {V::integer(ps)};
+                text("PS", ps == 0 ? "--" : vm.call(vm.lookup("main::menu::MUnit::GetPowerForDisplay"), args).to_string());
+            }
+            if (grid->child("KG")) {
+                int kg = int(ask("getWeight", index).as_float());
+                if (player && sequence_ == "single_race") kg = kg * (100 + weight) / 100;
+                text("KG", std::to_string(kg));
+            }
+            if (grid->child("Tire") && hud_) {
+                char key[32];
+                const int tire = player && work.get("QuickTuneFrontTireType") >= 0 ? work.get("QuickTuneFrontTireType") : row.tire;
+                std::snprintf(key, sizeof key, "TireShort_%02d", tire);
+                text("Tire", hud_->word(key));
+            }
+            text("Time", row.time_ms == menu::QuickWork::kNoTime ? "--'--.---" : race::format_lap_time(row.time_ms));
+            if (grid->child("Point")) text("Point", std::to_string(std::max(0, grid->child("Total") ? row.weight : row.power)));
+            if (grid->child("Total")) text("Total", std::to_string(std::max(0, row.power)));
+        }
+        quick_page_ = page;
+        return true;
+    }
+    std::vector<size_t> monitor_rows_;
+    int quick_first_ = 0;
+    std::map<std::string, s32> quick_values_;
+    std::weak_ptr<menu::LiveWidget> quick_page_;
+
     bool large_field() const { return race_ && race_->car_count() > 6 && !is_license(sequence_); }
     void move_field_cursor(const MenuInput& m) {
         int step = m.vertical();
@@ -9245,20 +9341,29 @@ private:
         field_cursor_ = std::clamp(field_cursor_ + step, 0, int(race_->car_count()) - 1);
     }
     void draw_field(Ui& ui, bool results, bool menu) {
+        const bool points = results && field_result_mode_ > 0 && sequence_ == "championship" && menus_;
         const int count = int(race_->car_count()), visible = 12;
         field_cursor_ = std::clamp(field_cursor_, 0, count - 1);
         const int first = std::clamp(field_cursor_ - visible / 2, 0, std::max(0, count - visible));
         const float w = std::min(ui.width() - 32, 600.0f), x = (ui.width() - w) / 2, y = 24, row_h = 21;
         ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 225});
-        ui.text(x + 12, y, results ? "RACE RESULTS" : "STARTING GRID", colors::kText);
+        ui.text(x + 12, y, points ? (field_result_mode_ == 2 ? "CHAMPIONSHIP STANDINGS" : "RACE POINTS") :
+                results ? "RACE RESULTS" : "STARTING GRID", colors::kText);
         ui.text_right(x + w - 12, y, std::to_string(count) + " CARS", colors::kDim);
         ui.text(x + 12, y + 24, "POS", colors::kDim);
         ui.text(x + 60, y + 24, "CAR", colors::kDim);
-        ui.text_right(x + w - 12, y + 24, results ? "TIME / GAP" : "ENTRY", colors::kDim);
+        ui.text_right(x + w - 12, y + 24, points ? "POINTS / TOTAL" : results ? "TIME / GAP" : "ENTRY", colors::kDim);
         const auto rows = race_->flow().results();
+        const auto earned = [&](size_t car) { return menus_->points_for_place(race_->flow().place(car) - 1); };
+        const auto total = [&](size_t car) {
+            const auto& entrants = menus_->game().series.entrants;
+            return (car < entrants.size() ? entrants[car].points : 0) + earned(car);
+        };
         std::vector<size_t> order;
         if (results) {
             for (const auto& r : rows) order.push_back(r.car);
+            if (points && field_result_mode_ == 2)
+                std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return total(a) > total(b); });
         } else {
             for (int i = 0; i < count; ++i) order.push_back(size_t(i));
             std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
@@ -9273,7 +9378,8 @@ private:
             ui.text(x + 12, ry, std::to_string(i + 1), color);
             ui.text(x + 60, ry, Ui::clip((car == 0 ? "YOU  " : "") + race_->car_name(car), w - 230), color);
             std::string time = std::to_string(car + 1);
-            if (results) {
+            if (points) time = "+" + std::to_string(earned(car)) + " / " + std::to_string(total(car));
+            else if (results) {
                 const auto& r = rows[size_t(i)];
                 const auto& board = race_->board().rows();
                 if (size_t(i) < board.size() && board[size_t(i)].car == int(car)) time = board[size_t(i)].time;
@@ -9288,11 +9394,13 @@ private:
         }
         ui.text(x + 12, y + 44 + row_h * visible, std::to_string(first + 1) + "-" +
                 std::to_string(std::min(count, first + visible)) + " / " + std::to_string(count), colors::kDim);
-        ui.footer(menu ? "{Up/Down}: scroll  {L1}/{R1}: page  {Cross}/{Triangle}: race menu"
-                       : "{Up/Down}: scroll  {L1}/{R1}: page  {Cross}: continue");
+        ui.footer(sequence_ == "championship" && menus_
+            ? "{Up/Down}: scroll  {L1}/{R1}: page  {Square}: results/points/standings  {Cross}: continue"
+            : menu ? "{Up/Down}: scroll  {L1}/{R1}: page  {Cross}/{Triangle}: race menu"
+                   : "{Up/Down}: scroll  {L1}/{R1}: page  {Cross}: continue");
     }
-    bool field_open_ = false;
     int field_cursor_ = 0;
+    int field_result_mode_ = 0;
 
     void draw_results(Ui& ui) {
         const std::vector<race::RaceFlow::ResultRow> rows = race_->flow().results();

@@ -191,6 +191,8 @@ public:
     // The help strip with its line (a movie's page).
     void draw_strip(const std::string& words);
     void draw_map_box(float x0, float y0, float w, float h, std::span<const Letter> cars, size_t lit, float opacity);
+    // Expanded monitor: numeric positions over the movie's baked-in 1..6 column.
+    void draw_monitor_places(std::span<const int> places, int selected);
     // The course map at a place of the screen, its picture's top left at (x, y), `k` screen pixels a picture pixel, with the
     // marks point_target (`rival` false) or point_rival at course places (the Analyzer's course map, 0x11FF98).
     struct Mark {

@@ -100,11 +100,14 @@ Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II 
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
    no opponents (you race alone) or up to 31 opponents on a circuit (a course whose own field is six; the others, two on the dirt, snow and one-on-one
    courses, keep their own), each any car in any color. Past six cars the grid carries on two by two behind the course's
-   places (a rolling start: the extra cars further back in the line). Fields over six open a full-field table before the race,
-   with twelve visible rows and the player's position highlighted. Up/Down or the mouse wheel scrolls; L1/R1 moves a page.
-   Cross or Triangle returns to the race menu for Start, tuning and replay actions; Select reopens the full field.
-   That original menu's compact summary still shows six rows. At the finish, the full-field results table shows every
-   position and its time or gap; Cross continues. Each opponent has a skill (left and right on its row;
+   places (a rolling start: the extra cars further back in the line). Fields over six use the original race menu's
+   grid widgets with L1/R1 or mouse-wheel paging. Every row keeps its actual position, car, paint chip and available
+   stats; the player's row is highlighted. Start, tuning and replay actions remain on that page.
+   At the finish, the full-field results table shows every position and its time or gap; Up/Down scrolls,
+   L1/R1 pages and Cross continues. In B-spec, Up/Down selects the followed car and the Race Monitor shows
+   its six-row page; car IDs on the monitor are numbered by starting position for fields over six.
+   The map marks every car and labels the followed one, so packed grids do not become overlapping numbers.
+   Each opponent has a skill (left and right on its row;
    *Skill for all* sets them all): Beginner, Amateur, Intermediate, Professional (the game's own driving) or Expert, which
    change how fast its driver takes the corners, how late it brakes and how hard it accelerates (a lap about 11 %, 6.5 %
    and 3 % slower than Professional, Expert about 2 % faster; `config.ini` `opponentN = car:paint:skill`, skill 0 .. 4).

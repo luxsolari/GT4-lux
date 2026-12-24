@@ -24,6 +24,39 @@
 using namespace gt4r;
 using script::Value;
 
+TEST(quick_work_full_field_preserves_rows_and_legacy_player) {
+    menu::Runtime rt([](const std::string&) -> std::optional<Bytes> { return std::nullopt; });
+    menu::QuickWork& work = menu::quick_work(rt.game());
+    work.rows.resize(32);
+    for (size_t i = 0; i < work.rows.size(); ++i) {
+        work.rows[i].time_ms = 60'000 + s64(i) * 1000;
+        work.rows[i].power = int(i) + 100;
+    }
+    work.fit_page(31);
+    CHECK(work.rows.size() == 32 && work.get("numberOfEntries") == 32 && work.get("playerGridNumber") == 31);
+    auto& vm = rt.vm();
+    auto module = std::make_shared<script::Module>();
+    menu::install_race_natives(rt, *module);
+    const Value quick = vm.call(vm.attribute(Value::of(script::Kind::Module, module), "MQuickWork"), {});
+    CHECK(vm.attribute(quick, "numberOfEntries").i == 6);
+    CHECK(vm.attribute(quick, "playerGridNumber").i == 5);
+    const Value legacy[] = {Value::integer(5)};
+    CHECK(vm.call(vm.attribute(quick, "getGridTime"), legacy).i == 91'000);
+    for (int i = 0; i < 32; ++i) {
+        const Value full[] = {Value::integer(i), Value::integer(1)};
+        CHECK(vm.call(vm.attribute(quick, "getGridTime"), full).i == 60'000 + i * 1000);
+        CHECK(vm.call(vm.attribute(quick, "getPower"), full).i == 100 + i);
+    }
+    // Fitting again (as after a qualifying run) must not lose the other entrants.
+    work.fit_page(7);
+    CHECK(work.rows.size() == 32 && work.rows.back().time_ms == 91'000);
+    CHECK(vm.call(vm.attribute(quick, "getGridTime"), legacy).i == 67'000);
+    work.rows.resize(6);
+    work.fit_page(2);
+    CHECK(vm.attribute(quick, "playerGridNumber").i == 2);
+    CHECK(vm.call(vm.attribute(quick, "getGridTime"), legacy).i == 65'000);
+}
+
 namespace {
 
 menu::FileReader no_files() {

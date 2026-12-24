@@ -49,17 +49,11 @@ struct QuickWork {
 
     // The rows the race pages have (Grid1 .. Grid6; the Arcade pages read the player's car from the last row shown).
     static constexpr size_t kPageRows = 6;
-    // A field larger than the pages (a custom race of more than six cars): the first kPageRows rows when the player's row
-    // (`player`, its index in `rows`) is among them, else the first kPageRows - 1 and the player's; numberOfEntries and
-    // playerGridNumber set to match. A field that fits: both as they are.
+    // Keep the full field. The script-facing counts are bounded by the native adapter; the app pages
+    // the original six widgets over these rows without destroying results or championship points.
     void fit_page(size_t player) {
-        if (rows.size() <= kPageRows) return;
-        if (player >= kPageRows) {
-            rows[kPageRows - 1] = rows[player];
-            player = kPageRows - 1;
-        }
-        rows.resize(kPageRows);
-        set("numberOfEntries", s32(kPageRows)), set("playerGridNumber", s32(player));
+        set("numberOfEntries", s32(rows.size()));
+        set("playerGridNumber", s32(player));
     }
 };
 

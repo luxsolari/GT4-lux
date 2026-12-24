@@ -1075,12 +1075,30 @@ void RaceHud::draw_map_box(float x0, float y0, float w, float h, std::span<const
     auto letter = [&](const Letter& c, u32 tint) {
         float mx, my;
         m.map.map(c.x, c.z, mx, my);
+        if (cars.size() > 6) {
+            const Impl::Picture& dot = m.picture("point_rival");
+            m.draw_picture(dot, {at.x + mx * k - 2, at.y + my * k - 2, 4, 4}, tint, opacity, 1, true);
+            // Thirty-two labels pile up at the start. Only the followed car is numbered, drawn last.
+            if (lit < cars.size() && &c == &cars[lit])
+                m.draw_text(m.font("FC_26", 40), at.x + mx * k, at.y + my * k - 8, kCentered | kMiddleOfLine,
+                            tint, opacity, std::to_string(c.grid + 1));
+            return;
+        }
         const Impl::Picture& pic = m.picture("carptr_" + std::to_string(std::clamp(c.grid, 0, 5)));
         m.draw_picture(pic, {at.x + (mx - pic.w / 2) * k, at.y + (my - pic.h / 2) * k, pic.w * k, pic.h * k}, tint, opacity, 1, true);
     };
     for (size_t i = 0; i < cars.size(); ++i)
         if (i != lit) letter(cars[i], 0x80FFFFFFu);
     if (lit < cars.size()) letter(cars[lit], 0x805EA8F2u);
+}
+
+void RaceHud::draw_monitor_places(std::span<const int> places, int selected) {
+    for (size_t i = 0; i < 6; ++i) {
+        draw_box(20, 172 + float(i) * 32, 28, 32, 0x80000000u, 1);
+        if (i < places.size())
+            impl_->draw_text(impl_->font("FC_26", 60), 34, 189 + float(i) * 32, kCentered | kMiddleOfLine,
+                             int(i) == selected ? 0x8000A0FFu : 0x80DCDCDCu, 1, std::to_string(places[i]), 0.75f);
+    }
 }
 
 // Ours: the bound clutch's bar (HudState::clutch_shown), a dark track filled left to right in the meters' blue as far as

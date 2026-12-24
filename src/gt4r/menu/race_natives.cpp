@@ -201,7 +201,13 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 });
                 continue;
             }
-            o->property(n, [work, n] { return number(work().get(n)); }, [work, n](const Value& v) {
+            o->property(n, [work, n] {
+                const s32 value = work().get(n);
+                // Original scripts instantiate Grid1..Grid6. Full rows remain available to the host UI.
+                if (n == "numberOfEntries") return number(std::min(value, s32(QuickWork::kPageRows)));
+                if (n == "playerGridNumber") return number(std::min(value, s32(QuickWork::kPageRows - 1)));
+                return number(value);
+            }, [work, n](const Value& v) {
                 work().set(n, script::value_int(v));
             });
         }
@@ -214,8 +220,13 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
         o->property("raceLabel", [work] { return text(work().race_label); }, [work](const Value& v) { work().race_label = v.to_string().substr(0, 0x3F); });
         o->property("courseLabel", [work] { return text(work().course_label); });
         auto row = [work](Args a) -> const QuickRow* {
-            const s32 i = arg_int(a, 0, -1);
+            s32 i = arg_int(a, 0, -1);
             const QuickWork& w = work();
+            // Legacy pages keep the player's catalog/tuning row in their last slot. The host's
+            // paginated widgets pass a second argument to address the full field directly.
+            if (!arg_int(a, 1, 0) && w.rows.size() > QuickWork::kPageRows && i == s32(QuickWork::kPageRows - 1) &&
+                w.get("playerGridNumber") >= s32(QuickWork::kPageRows))
+                i = w.get("playerGridNumber");
             return i >= 0 && size_t(i) < w.rows.size() ? &w.rows[size_t(i)] : nullptr;
         };
         o->method("getGridCarName", [r, row](Vm& vm, const Value&, Args a) {

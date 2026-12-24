@@ -1,5 +1,26 @@
 # Journal
 
+## 2026-12-23 — Integrated grid paging and expanded B-spec monitor
+
+- Standing goal confirmed by user: in-game surfaces must support up to 32 cars across racing modes, not a separate Quick race viewer.
+- Replaced the automatic full-screen pre-race viewer with paging of the actual disc `Grid1`..`Grid6` widgets. L1/R1 and mouse wheel change pages while original Start/tuning/replay actions stay available. Car names, true rank, paint chips, stats, times and championship Point/Total fields are rebound. Uses the same adapter on Arcade, event and championship pages with these widgets.
+- QuickWork now retains all rows and actual player index. Native script-facing counts remain six, with the legacy last-slot player mapping retained for tuning/catalog scripts. A second native row-method argument permits absolute full-field access from the host. Regression test covers all 32 row values, player at 32/8, repeated fitting and six-car behavior.
+- B-spec monitor pages by the followed car's current rank, with consistent chip/sector/icon mapping. Original baked 1..6 labels are covered by true numeric positions; car identity uses starting-position numbers. All cars remain on the map, only the followed one is labelled to avoid stacked numbers.
+- Added results/points/standings toggle for expanded championship finish tables (Square); compilation checked, finish-screen interaction not yet verified. An attempted scripted championship finish check stayed at the start menu; its screenshots are not evidence of points-table behavior.
+- Verified standard Release `gt4r.exe` build and normal metadata check. Suite: 525 run, 677 skipped, 11 baseline input failures; new full-field native-adapter regression passes. Initial bare-runtime test failed because natives were not installed; fixed fixture to explicitly install them.
+- Isolated Spec II screenshot runs exited 0: Arcade grid pages 1–6 and 31–32; injected 32-car Sunday Cup and Tuning Car GP grids displayed positions 31/32, correct player highlight, championship points column; B-spec monitor showed positions 7–12 with player #32 in position 10 and matching page icons. Inspected `event-last.png`, `championship-last.png`, `monitor32-clean.png` in `%LOCALAPPDATA%/Temp/opencode/`. These event/championship runs use explicit scripted opponents, not evidence of ordinary career field-size selection or a persisted expanded series.
+- Visual checks caught an invalid font lookup string (blank labels) and overlapping map labels; corrected to the font helper's separate scale parameter and numbered only the followed marker. Initial TextFace color update used the wrong property; corrected to `text_color` and verified orange player row.
+- Open next: ordinary event/Arcade field-size selection, expanded championship entrant persistence (still six in the save bridge), original finish-movie integration/points validation, suspend/resume caps, online capacity and other disc/language/touch layouts. Quick menu paging currently uses shoulder buttons or wheel, no on-screen paging buttons. No claim of all-mode end-to-end completion.
+- Files: `src/gt4r/app/screen_race.cpp`, `src/gt4r/app/race_hud.*`, `src/gt4r/menu/race_natives.*`, `tests/test_menu_run.cpp`, `docs/PLAYING.md`. Ruled out repeated script onInitialize calls to refresh rows: they also restart streams and reset button focus; host widget rebinding avoids those side effects.
+
+## 2026-12-23 — Clean rebuild with the standard executable name
+
+- Deleted `build/` at the user's request, configured Visual Studio 2022 x64 from scratch, and built Release targets `gt4r`, `gt4tool`, and `gt4r_tests`.
+- Verified `build/Release/gt4r.exe` reports revision `21c689ea`, branch `32car-ui`. Isolated Spec II 32-car grid smoke exited 0; visually inspected `clean-grid32.png` showing positions 21–32 and the highlighted player at 32. No alternate `gt4r-ui.exe` or old-running binary remains in the recreated build.
+- Tests: 524 run, 677 skipped, 11 failed checks, in the same two baseline input tests (`input_two_simulated_devices`, `input_simulated_devices`).
+- Open: UI work listed below remains. Ruled out stale binary ambiguity by replacing the entire build directory and checking the executable's metadata and rendered screen.
+- Files: generated `build/Release/gt4r.exe`; configure/build/test logs and screenshot under `%LOCALAPPDATA%/Temp/opencode/`.
+
 ## 2026-12-23 — First full-field UI pass on `32car-ui`
 
 - Branched from `32car` at `baeeaa83`. User confirmed the corrected 32-car Quick race runs in their manual test.
