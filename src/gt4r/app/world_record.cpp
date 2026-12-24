@@ -1,4 +1,4 @@
-#include "gt4r/app/world_record.h"
+﻿#include "gt4r/app/world_record.h"
 
 #include "base/gzip.h"
 #include "gt4r/race/replay_file.h"
@@ -181,6 +181,10 @@ Bytes WorldRecord::encode() const {
     for (const race::Vec3& v : end) put_vec(w, v);
     w.u32v(u32(log.size())), w.bytes(log);
     if (setup.rate.hz != 60) w.u8v(u8(setup.rate.hz)); // (a recording of 50 steps a second; nothing for a race's 60)
+    // (after the log, ours, each behind its tag: 1 the opponents' skill when any car has one, 2 the time of day; a record
+    // without them reads as none)
+    if (setup.pace.has_skill()) w.u8v(1), w.bytes(setup.pace.skill_corner), w.bytes(setup.pace.skill_brake), w.bytes(setup.pace.skill_throttle);
+    if (setup.tod_hour >= 0) w.u8v(2), w.f(setup.tod_hour), w.f(setup.tod_speed);
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
     out.u32v(kVersion);
@@ -226,9 +230,30 @@ WorldRecord WorldRecord::decode(ByteSpan b) {
     const u32 log = r.u32v();
     const ByteSpan lb = r.bytes(log);
     w.log.assign(lb.begin(), lb.end());
+    auto read_tag = [&](u8 tag) {
+        if (tag == 1)
+            for (std::array<u8, 32>* a : {&w.setup.pace.skill_corner, &w.setup.pace.skill_brake, &w.setup.pace.skill_throttle}) {
+                const ByteSpan s = r.bytes(a->size());
+                std::copy(s.begin(), s.end(), a->begin());
+            }
+        else if (tag == 2)
+            w.setup.tod_hour = r.f(), w.setup.tod_speed = r.f();
+        else
+            return false;
+        return true;
+    };
     if (r.at < r.d.size()) {
-        w.setup.rate.hz = r.u8v();
-        if (w.setup.rate.hz != 50 && w.setup.rate.hz != 60) throw FormatError("race record: a step rate not known");
+        const u8 first = r.u8v();
+        if (first == 50 || first == 60) {
+            w.setup.rate.hz = first;
+            if (r.at < r.d.size() && !read_tag(r.u8v())) { /* unknown trailing tag */ }
+        } else if (!read_tag(first)) {
+            // unknown leading tag: ignore trailing extension
+        }
+    }
+    while (!r.done()) {
+        const u8 tag = r.u8v();
+        if (!read_tag(tag)) break; // (a later version's)
     }
     return w;
 }

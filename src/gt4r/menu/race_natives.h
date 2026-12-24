@@ -46,6 +46,21 @@ struct QuickWork {
     void set(const std::string& name, s32 v) { ints[name] = v; }
     // The command chosen, taken (cleared to COMMAND_NOTHING).
     std::string take_command();
+
+    // The rows the race pages have (Grid1 .. Grid6; the Arcade pages read the player's car from the last row shown).
+    static constexpr size_t kPageRows = 6;
+    // A field larger than the pages (a custom race of more than six cars): the first kPageRows rows when the player's row
+    // (`player`, its index in `rows`) is among them, else the first kPageRows - 1 and the player's; numberOfEntries and
+    // playerGridNumber set to match. A field that fits: both as they are.
+    void fit_page(size_t player) {
+        if (rows.size() <= kPageRows) return;
+        if (player >= kPageRows) {
+            rows[kPageRows - 1] = rows[player];
+            player = kPageRows - 1;
+        }
+        rows.resize(kPageRows);
+        set("numberOfEntries", s32(kPageRows)), set("playerGridNumber", s32(player));
+    }
 };
 
 // The player's car's line of the time trial's and free run's pages (0x112E78, 0x117718): its

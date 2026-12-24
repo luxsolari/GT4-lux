@@ -67,6 +67,7 @@ struct PickInput {
     F offset, range;
     bool any_category = false; // every car counts as category 0 (Spec II's toggleMultiCategoryAI: 0x308578 answers 0)
     int count = 5;
+    int field = 0; // ours: more than five draws that many (a custom race's field), the window widened to hold them
     bool dirt = false;
     std::function<bool(const std::string&, int& category)> category;  // false: no such car
     std::function<F(const std::string&)> score;                         // 0 for a car that cannot be built

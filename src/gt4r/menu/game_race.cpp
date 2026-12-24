@@ -521,6 +521,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             if (r.order[i].entry == 0) work.set("playerGridNumber", s32(i));
         }
         work.set("numberOfEntries", s32(r.order.size()));
+        work.fit_page(place >= 0 ? size_t(place) : r.order.size() - 1);
     };
     // The car's condition: the race's block copied back into the garage car (0x10FA58: the car's +0x6DC into the riding
     // car's record, Status + 0x13DD8, by the Gran Turismo mode sequences that call it), so its distances and its dirt are

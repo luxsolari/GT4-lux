@@ -274,6 +274,15 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             at.pos.y = (F(at.pos.y) + F::raw(0x3F000000)).host();
         } else if (gt4_rules_ && size_t(want) < road_->grid.size()) {
             at = road_->grid[size_t(want)]; // (the place as the road has it: the set-up's query finds the road from 5 m above)
+        } else if (size_t(want) >= places.size() && places.size() >= 4) {
+            // Past the course's places (a field larger than its grid): the last two rows' pattern carried on back, each
+            // place the one two before it moved by the step between those two (the same side, the same stagger).
+            const size_t n = places.size(), k = size_t(want) - n, side = k % 2, rows = k / 2 + 1;
+            const course::Runway::Place &last = places[n - 2 + side], &before = places[n - 4 + side];
+            at = last;
+            at.pos.x += (last.pos.x - before.pos.x) * float(rows), at.pos.z += (last.pos.z - before.pos.z) * float(rows);
+            GroundHit h;
+            if (ground_->at_place(at.pos, h)) at.pos.y = h.point.y;
         } else if (size_t(want) >= places.size()) {
             at = places[0];
             const float back = 8.0f * float(want);

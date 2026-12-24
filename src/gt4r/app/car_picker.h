@@ -1,7 +1,7 @@
 #pragma once
 
 // The app's car picker, shared by every page that lets the player choose any car (Quick race, Custom race, the online lobby): the
-// disc's cars by maker, or every car by name, then the car's colors. Names, makers and colors are the disc's own (the menus'
+// disc's cars by class (when the page gives the classes), by maker, or every car by name, then the car's colors. Names, makers and colors are the disc's own (the menus'
 // texts and the car database, read by the code the game uses: menu/save_editor.h), on Gran Turismo 4's discs and Prologue's.
 //
 //   std::shared_ptr<CarCatalog> cars = CarCatalog::of(app);            // once per disc; throws FormatError without one
@@ -70,6 +70,10 @@ struct CarPickerOptions {
     PickedCar now;                       // shown first (its maker's list, its color)
     // Which cars may be chosen (null: all); the others are not listed.
     std::function<bool(const CarCatalog::Car&)> allowed;
+    // Ours: the cars' classes (a car's class name, "" none; null: makers alone). The first page lists the classes, in
+    // `class_order` (a class not in it after them), then the makers.
+    std::function<std::string(const CarCatalog::Car&)> car_class;
+    std::vector<std::string> class_order;
     bool colors = true; // a color page after the car (else paint 0, or now.paint when the car is now's)
     // Called every frame while the picker is shown (the page under it does not run then); false closes it without a choice.
     std::function<bool(App&)> keep_open;

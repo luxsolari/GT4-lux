@@ -320,6 +320,13 @@ void Field::setup(Driver& d) {
     }
     apply_percents(d, thr, brk, cs);
     if (off) d.p.corner_offset = d.p.corner_offset + int_f(off) * kPerKmh;
+    // Ours: the car's skill (Pace::skill_*), over the event's percents.
+    if (d.car < pace_.skill_corner.size()) {
+        const auto pct = [](u8 v) { return int_f(int(v)) * kHundredth; };
+        if (const u8 v = pace_.skill_corner[d.car]; v && v != 100) d.corner_mult = d.corner_mult * pct(v);
+        if (const u8 v = pace_.skill_brake[d.car]; v && v != 100) d.brake_mult = d.brake_mult * pct(v);
+        if (const u8 v = pace_.skill_throttle[d.car]; v && v != 100) d.p.throttle = d.p.throttle * pct(v);
+    }
     // The pace level (0x3F1890): a computer driver's starting level, passing allowed but in a run alone.
     {
         const Tables::PaceLevel& l = tables_.pace[tables_.pace_start[1]];

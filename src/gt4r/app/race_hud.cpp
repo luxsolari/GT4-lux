@@ -869,9 +869,17 @@ void RaceHud::Impl::draw_top(const HudState& s) {
     if (const DisplayPlace* p = cur->find(element::kPositionWord); p && s.show_position && !s.license) draw_at("JP/position", *p, kNeutral, place_o);
     if (const DisplayPlace* p = cur->find(element::kPosition); p && s.show_position && !s.license) {
         const DisplayRect at = draw_at("position_base", *p, kNeutral, place_o);
-        const int digit = std::clamp(s.place, 0, 9);
-        draw_text(font("FC_26"), at.x + at.w / 2 - 1 + (digit == 1 ? 4.0f : 0.0f), at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o,
-                  std::string(1, char('0' + digit)));
+        const int place = std::clamp(s.place, 0, 99);
+        if (place <= 9) {
+            draw_text(font("FC_26"), at.x + at.w / 2 - 1 + (place == 1 ? 4.0f : 0.0f), at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o,
+                      std::string(1, char('0' + place)));
+        } else { // (a field of more than nine cars: two digits, squeezed into the box)
+            const FontSpec f = font("FC_26");
+            const std::string text = std::to_string(place);
+            const float width = text_width(f, text), room = at.w - 6;
+            const float squeeze = width > room && width > 0 ? room / width : 1.0f;
+            draw_text(f, at.x + at.w / 2 - 1, at.y + at.h - 19, kCentered | kMiddleOfLine, kTextGray, place_o, text, squeeze);
+        }
     }
     // A license test that counts cones (RaceLicenseDisplay: set up 0x3BD974 .. 0x3BD9D8, shown by vf2 0x3BCE70 while the test's
     // cone count 0x35DF00 is over 0, on the display's fader): in place of the lap count, the cones knocked down of the test's

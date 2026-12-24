@@ -90,18 +90,50 @@ Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II 
 7. *Quick race* races any event of the game with any car, with nothing to unlock and nothing saved to your game: every race
    of Gran Turismo mode's event lists (a championship's races one at a time), the license tests (the test, or a free run on
    its course), the missions, and Arcade's single race on any course with Arcade's difficulty and laps. Choose the event,
-   then the car (by maker or every car by name) and its color, the gearbox, the event's opponents or none (you race alone, with
-   the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
+   then the car (by class, by maker, or every car by name: Class S, A, B, C and D are the road cars by their rating as sold in the
+   game's showroom, each about a fifth of them, Race cars A, B and C the cars on racing tires the same way) and its color, the gearbox,
+   the event's opponents or none (you race alone, with the race's own rules: its fuel, tire wear and pit stops), and Start: the race runs with the game's own
    pages before and after it, and Exit there comes back to Quick race. The event's entry rules are not asked for, and every
    license is held (an event that asks for one offers A-spec). The last
    choices are kept (`config.ini` `[quickrace]`). On Prologue, Quick race is its arcade's single race on any of its courses
    with any of its arcade's cars, at its three difficulties (no custom race).
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
-   no opponents (you race alone) or up to as many as the course's field holds, each any car in any color. *Fill the grid like Arcade* draws the
+   no opponents (you race alone) or up to 31 opponents on a circuit (a course whose own field is six; the others, two on the dirt, snow and one-on-one
+   courses, keep their own), each any car in any color. Past six cars the grid carries on two by two behind the course's
+   places (a rolling start: the extra cars further back in the line), and the pages before and after the race list the first
+   six, or the first five and your car when you start further back. Each opponent has a skill (left and right on its row;
+   *Skill for all* sets them all): Beginner, Amateur, Intermediate, Professional (the game's own driving) or Expert, which
+   change how fast its driver takes the corners, how late it brakes and how hard it accelerates (a lap about 11 %, 6.5 %
+   and 3 % slower than Professional, Expert about 2 % faster; `config.ini` `opponentN = car:paint:skill`, skill 0 .. 4).
+   *Grid order* places the opponents around your place: As listed (Opponent 1 first), Fastest first, Slowest first (by the
+   car's rating in the game's data and the driver's skill; among race cars the rating can be about 1.5 s a lap off) or Random
+   (drawn anew each start; `config.ini` `grid_order`).
+   The page is in two columns: on the left the course's logo and map and the race's rows, on the right the lineup in start
+   order (each car's picture, color and skill; your car marked), and *Save*, *Delete* and *Start* along the bottom. The mouse
+   picks a row, a lineup car or a button; the wheel scrolls the lineup.
+   *Catch-up* (Off, Weak, Strong) is Gran Turismo 4's own boost from its online races: the cars behind the leader get more
+   power by their gap (Weak 7 % from 20 m, Strong 10 % from 10 m, both full at 200 m), so the field stays closer (in one two-lap
+   race measured, the last car finished 4.8 s back with Off and 2.9 s with Strong; `config.ini` `catch_up` off, weak, strong).
+   *Opponents' cars* (Any, Same class, Same model) is the rule for *Fill the grid like Arcade* and for the cars a row's
+   arrows step through: Same class keeps to cars of your car's kind (race car or road car) within a few points of its
+   rating (at least the twelve nearest), Same model to your car's model (`opponent_cars` any, class, model).
+   *Qualifying* runs Gran Turismo 4's Free Qualify on the course before the race: drive as many laps as you like, then
+   Exit in the pause menu; the grid is set by everyone's best lap (`qualifying` on, off).
+   *Tires* opens its own page: *Your tires* (Arcade's choice, Comfort, Sports Hard to Soft, Racing Super Hard to Super
+   Soft; the dirt and snow courses keep their own), *Opponents' tires* (the same as yours, or each car its own: Racing
+   Hard on race cars, Sports Medium on road cars) and *Tire wear* (Off; On, about as much as Gran Turismo mode's events;
+   Heavy, which wears the grip away sooner; `tires` arcade or the kind's number, `opponent_tires` same, own, `tire_wear`
+   off, on, heavy).
+   *Time of day* (the course's own, Dawn, Morning, Midday, Evening, Sunset, Dusk, Twilight, Night) changes how a daytime
+   course looks: the picture darker and tinted by the hour, the cars' lamps lit as on the game's night courses (their headlamps'
+   light on the road at the bumper too), the shadows fainter, and no sun after dusk. *Time speed* (Off, x10 .. x480) moves the clock
+   through the race (x60: an hour a minute); a moving clock from the course's own starts at midday. The courses the game
+   draws at night keep their own look. Nothing else changes (no street lights are added; at night the scenery is dark).
+   A replay keeps the time (`time_of_day` track, dawn, ..., night, `time_speed` 0, 10, ..., 480).
+   *Fill the grid like Arcade* draws the
    opponents as Arcade does for your car at its difficulty level (-10 to +10); then change any of them. The race is Arcade's
-   single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
-   cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
-   name (the same name replaces it); saved races follow *Custom race* in the list ({Square} deletes one).
+   single race (its start and pages). *Save* keeps a race under a
+   name (the same name replaces it); saved races follow *Custom race* in the list (*Delete*, or {Square}, deletes one).
 
 ## Controls
 
@@ -971,7 +1003,9 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
 - `--screen eventcreator` opens the Event creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
-  (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`;
+  (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0:expert,place=1,order=fastest` (an opponent's skill after its paint; `order` listed, fastest, slowest or random;
+  `catchup=` 0 .. 2, `ocars=` any, class, model, `qualify=1`, `tire=` the kind's number, `otire=own`, `wear=` 0 .. 2,
+  `tod=` track, dawn, ..., night, `tspeed=` 0 .. 6);
   the top of `src/gt4r/app/screen_quick_race.cpp`).
 - Scripted runs (`--shot`, `--sweep`, `--record`, `--keys`, `--stats`, or `GT4R_RACE`, `GT4R_MENU` or `GT4R_VIEWER` set) show
   nothing: no window, no Dock icon, nothing to take the focus; they play no sound (`SDL_AUDIODRIVER` names another

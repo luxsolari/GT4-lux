@@ -619,6 +619,19 @@ struct RaceStart {
     std::vector<int> grid_slots;
     // Launched from Quick race: nothing goes into the saved game (GLCH.is_quick_race = 1, never career_linked).
     bool quick_race = false;
+    // Each entry's skill by the entry's number (Quick race's custom race): percents of the arcs' speeds, the braking and the
+    // throttle over the event's (sim::ai::Pace::skill_*; 100 the event's own). Empty: none.
+    std::vector<std::array<u8, 3>> skills;
+    // Ours (the custom race): the catch-up, as Gran Turismo 4's own online races have it (net::lan_boost: 0 none, 1 and 2 the
+    // cars behind hurried), and the tire wear (net::lan_wear: -1 the race's own, 0 none, 1 and 2).
+    int boost = 0, lan_wear = -1;
+    // Ours (the custom race): a Free Qualify first (the field's free practice, the grid by best laps), then the race's menus.
+    bool qualifying = false;
+    // Ours (the custom race): each opponent's tire kind (0 .. 10, by the opponent's number; -1 the race's choice), when the
+    // opponents do not all take the race's (Arcade's single race puts its one choice on every car).
+    std::vector<int> opponent_tires;
+    // Ours (the custom race): the time of day's hour at the start (-1 the course's own) and the clock's speed (race/time_of_day.h).
+    float tod_hour = -1, tod_speed = 0;
 };
 std::unique_ptr<Screen> make_race_screen(App& app, const RaceStart& start);
 // Deterministic replay benchmark (--benchmark): plays a host GT4RRPL2 replay forward with locked input.

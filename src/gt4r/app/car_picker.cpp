@@ -3,6 +3,7 @@
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/app.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/piece_pictures.h"
 
 #include "app/ui_font.h"
 #include "base/config.h"
@@ -143,7 +144,15 @@ public:
     CarPickerScreen(std::shared_ptr<CarCatalog> cars, CarPickerOptions o, std::function<void(const PickedCar&)> chosen)
         : cars_(std::move(cars)), o_(std::move(o)), chosen_(std::move(chosen)) {
         for (const CarCatalog::Car& c : cars_->cars())
-            if (!o_.allowed || o_.allowed(c)) makers_[c.maker.empty() ? std::string("Other") : c.maker].push_back(&c);
+            if (!o_.allowed || o_.allowed(c)) {
+                makers_[c.maker.empty() ? std::string("Other") : c.maker].push_back(&c);
+                if (o_.car_class)
+                    if (std::string k = o_.car_class(c); !k.empty()) classes_[k].push_back(&c);
+            }
+        for (const std::string& k : o_.class_order)
+            if (classes_.count(k)) class_list_.push_back(k);
+        for (const auto& [k, cars] : classes_)
+            if (std::find(class_list_.begin(), class_list_.end(), k) == class_list_.end()) class_list_.push_back(k);
         // The car chosen now: its maker's list, the car selected.
         if (const CarCatalog::Car* now = cars_->find(o_.now.label)) {
             open(now->maker.empty() ? std::string("Other") : now->maker);
@@ -164,22 +173,26 @@ public:
         }
         if (app.menu().pressed(PadButton::Triangle)) {
             if (car_) car_ = nullptr, rows_.selected = car_row_;
-            else if (!maker_.empty()) maker_.clear(), rows_.selected = maker_row_, rows_.scroll.first = 0;
+            else if (!maker_.empty()) maker_.clear(), is_class_ = false, rows_.selected = maker_row_, rows_.scroll.first = std::max(0, maker_row_ - 8);
             else return app.pop();
         }
     }
 
     void render(App& app, Ui& ui) override {
         build();
-        page_header(app, ui, o_.title, car_ ? car_->name : maker_.empty() ? std::string("Makers") : maker_);
+        page_header(app, ui, o_.title, car_ ? car_->name : maker_.empty() ? std::string(classes_.empty() ? "Makers" : "Classes and makers") : maker_);
         rows_.render(ui, {20, 28, 410, 17 * 18 + 1});
         const CarCatalog::Car* shown = car_;
         if (!shown && !maker_.empty() && rows_.selected >= 0 && rows_.selected < int(list_.size())) shown = list_[size_t(rows_.selected)];
         if (shown) {
+            // The car's picture (the disc's piece/car_pict, its first color; shown 4:3 as the menus show it).
             float y = 34;
+            if (pictures_.draw(app, "car_pict", shown->label, SDL_FRect{440, 30, 192, 144}, 4.0f / 3.0f)) y = 182;
             for (const std::string& line : Ui::wrap(shown->name, 180)) ui.text(446, y, line, colors::kText), y += 12;
             if (!shown->maker.empty()) ui.text(446, y + 2, shown->maker, colors::kDim), y += 14;
             if (shown->year > 0) ui.text(446, y + 2, std::to_string(shown->year), colors::kDim), y += 14;
+            if (o_.car_class)
+                if (const std::string k = o_.car_class(*shown); !k.empty()) ui.text(446, y + 2, k, colors::kDim), y += 14;
             if (car_ && rows_.selected >= 0) {
                 const std::vector<CarCatalog::Paint>& p = cars_->paints(car_->label);
                 if (rows_.selected < int(p.size()) && (p[size_t(rows_.selected)].rgb != std::array<u8, 3>{} || p[size_t(rows_.selected)].name.rfind("Color ", 0) != 0)) {
@@ -193,9 +206,12 @@ public:
     }
 
 private:
-    void open(const std::string& maker) {
-        maker_ = maker, list_.clear();
-        if (maker == kEvery) {
+    void open(const std::string& maker, bool is_class = false) {
+        maker_ = maker, is_class_ = is_class, list_.clear();
+        if (is_class) {
+            if (const auto it = classes_.find(maker); it != classes_.end()) list_ = it->second;
+            std::stable_sort(list_.begin(), list_.end(), [](const CarCatalog::Car* a, const CarCatalog::Car* b) { return a->name < b->name; });
+        } else if (maker == kEvery) {
             for (const auto& [m, cars] : makers_) list_.insert(list_.end(), cars.begin(), cars.end());
             std::sort(list_.begin(), list_.end(), [](const CarCatalog::Car* a, const CarCatalog::Car* b) { return a->name < b->name; });
         } else if (const auto it = makers_.find(maker); it != makers_.end()) {
@@ -226,10 +242,20 @@ private:
             return;
         }
         if (maker_.empty()) {
-            int k = 0;
-            rows_.action(kEvery, std::to_string(cars_->cars().size()), "list them", [this, k] { go_ = [this, k] { maker_row_ = k, open(kEvery), rows_.selected = 0; }; });
+            size_t every = 0;
+            for (const auto& [m, cars] : makers_) every += cars.size();
+            int k = int(rows_.rows.size());
+            rows_.action(kEvery, std::to_string(every), "list them", [this, k] { go_ = [this, k] { maker_row_ = k, open(kEvery), rows_.selected = 0; }; });
+            if (!class_list_.empty()) {
+                rows_.heading("Classes");
+                for (const std::string& c : class_list_) {
+                    k = int(rows_.rows.size());
+                    rows_.action(c, std::to_string(classes_[c].size()), "list its cars", [this, k, name = c] { go_ = [this, k, name] { maker_row_ = k, open(name, true), rows_.selected = 0; }; });
+                }
+                rows_.heading("Makers");
+            }
             for (const auto& [m, cars] : makers_) {
-                ++k;
+                k = int(rows_.rows.size());
                 rows_.action(m, std::to_string(cars.size()), "list its cars", [this, k, name = m] { go_ = [this, k, name] { maker_row_ = k, open(name), rows_.selected = 0; }; });
             }
             return;
@@ -238,7 +264,7 @@ private:
             const CarCatalog::Car* c = list_[i];
             // (two cars of one name, as the US disc's two Ford GT '05: their labels tell them apart)
             const bool twin = (i > 0 && list_[i - 1]->name == c->name) || (i + 1 < list_.size() && list_[i + 1]->name == c->name);
-            rows_.action(c->name, twin ? c->label : std::string(), o_.colors ? "choose its color" : "choose it", [this, c] { go_ = [this, c] { choose(c); }; });
+            rows_.action(c->name, twin ? c->label : is_class_ ? c->maker : std::string(), o_.colors ? "choose its color" : "choose it", [this, c] { go_ = [this, c] { choose(c); }; });
         }
         if (want_ >= 0) rows_.selected = std::exchange(want_, -1), rows_.scroll.first = std::max(0, rows_.selected - 8);
     }
@@ -248,11 +274,15 @@ private:
     CarPickerOptions o_;
     std::function<void(const PickedCar&)> chosen_;
     std::map<std::string, std::vector<const CarCatalog::Car*>> makers_;
-    std::string maker_;
+    std::map<std::string, std::vector<const CarCatalog::Car*>> classes_;
+    std::vector<std::string> class_list_; // the classes in their order
+    std::string maker_; // the maker or class open
+    bool is_class_ = false;
     std::vector<const CarCatalog::Car*> list_;
     const CarCatalog::Car* car_ = nullptr;
     int car_row_ = 0, maker_row_ = 0, want_ = -1;
     PageRows rows_;
+    PiecePictures pictures_;
     std::function<void()> go_;
     bool done_ = false;
 };

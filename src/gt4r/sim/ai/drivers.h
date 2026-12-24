@@ -114,6 +114,14 @@ struct Pace {
     // The course's COURSE +0x12 (K +0xCBDE): 1 a course without a lap. The online public test's cars stop after a run on one
     // (Field::finish).
     u8 way = 0;
+    // Ours (a custom race's opponents' skill): per car, by its index, percents over the event's own for its arcs' speeds,
+    // its braking and its throttle share (0: 100, the event's as they are). The program has none.
+    std::array<u8, 32> skill_corner{}, skill_brake{}, skill_throttle{};
+    bool has_skill() const {
+        for (size_t i = 0; i < skill_corner.size(); ++i)
+            if (skill_corner[i] || skill_brake[i] || skill_throttle[i]) return true;
+        return false;
+    }
 };
 
 // What a driver did, for checks and tools.

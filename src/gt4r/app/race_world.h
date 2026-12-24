@@ -32,6 +32,8 @@
 #include <array>
 #include <future>
 #include <limits>
+#include "gt4r/race/time_of_day.h"
+
 #include <map>
 #include <memory>
 #include <optional>
@@ -96,6 +98,9 @@ struct WorldSetup {
     // such race) and the boost.
     int lan_wear = -1, lan_boost = 0;
     sim::StepRate rate; // its steps a second: 60, or the 50 of Europe's own recordings (sim/step_rate.h)
+    // Ours (a custom race's time of day: race/time_of_day.h): the clock's hour at the start (-1: the course's own look) and
+    // its speed over the race's (0: standing). A night course keeps its own.
+    float tod_hour = -1, tod_speed = 0;
     int laps = 0;       // the race's laps (the pit stops' last lap; 0 a run without an end)
     std::optional<race::SpecIISwitches> spec_ii; // Spec II's switches (race/spec_ii_switches.h); none on another disc. Not in a race's record: how it is seen and heard alone
     int players = 1;    // the first cars are players' (two in the two-player battle), the others the computer's
@@ -692,6 +697,9 @@ public:
     // The cars move by the game's simulation (false: the stand-in).
     bool simulated() const { return session_ != nullptr; }
     bool night() const { return night_; }
+    // The time of day's look now (ours), none without one.
+    std::optional<race::TimeLook> time_look() const;
+    float clock_hour() const;
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.
     const sim::Session* session() const { return session_.get(); }
@@ -862,6 +870,17 @@ private:
     void put_back(const Saved& s);
     void restart_world(); // (restart() without ending a playback)
     bool night_ = false, noted_ = false;
+    // The time of day (ours): on for a daytime course given an hour; the cars' lamps built lit when the clock reaches the dark.
+    bool tod_on_ = false, tod_lamps_ = false;
+    struct TodCar {
+        race::CarVisual* visual;
+        bool has_shadow;
+        race::CarVisual::Shadow shadow; // as the course gives it
+    };
+    std::vector<TodCar> tod_cars_;
+    int tod_level_ = -1; // the lamps' and shadows' look last given the cars (quantized)
+    void apply_time_look(const race::TimeLook& l);
+
     gt3r::render::DrawOptions::PostGrade grade_;
     std::optional<race::GlowFilter> glow_; // the course's glow filter (race/glow_filter.h)
     bool snapshot_ = false, keep_last_ = false;
