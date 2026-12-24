@@ -59,6 +59,7 @@
 #include "gt4r/race/drive_camera.h"
 #include "app/camera_editor.h"
 #include "gt4r/race/race_flow.h"
+#include "gt4r/race/result_pages.h"
 #include "gt4r/race/split_lists.h"
 #include "gt4r/race/rail_simulation.h"
 #include "gt4r/race/replay_script.h"
@@ -6024,13 +6025,9 @@ public:
             // The results page (the game's results movie, else a plain page): leaving it ends the run.
             if (!result_ && !result_tried_) open_results(app);
             bool leave = false;
-            if (large_field()) {
-                race_->board().follow(race_->flow());
-                if (sequence_ == "championship" && menus_ && m.pressed(PadButton::Square))
-                    field_result_mode_ = (field_result_mode_ + 1) % 3;
-                move_field_cursor(m);
-                leave = m.pressed(PadButton::Cross) && !online_;
-            } else if (result_) {
+            if (large_field() && (m.pressed(PadButton::L1) || m.pressed(PadButton::R1)))
+                turn_result_page(m.pressed(PadButton::R1) ? 1 : -1);
+            if (result_) {
                 race_->board().follow(race_->flow());
                 if (m.vertical()) result_->key(m.vertical() < 0 ? 0x26 : 0x28);
                 if (prologue_license_ && license_page()) { // (its RETRY and EXIT side by side; a letter of the name taken back)
@@ -6039,6 +6036,7 @@ public:
                 }
                 if (m.pressed(PadButton::Cross) && !online_) result_->key(0x20);
                 result_->advance(float(dt));
+                if (large_field()) race::refresh_result_page(*result_, result_page_);
                 // (an online race's page stays until the players leave it: the movie's own end starts it again)
                 if (online_ && result_exit_) result_exit_ = false, result_->restart(), race_->board().touch();
                 leave = result_exit_;
@@ -6086,7 +6084,7 @@ public:
             if (monitor_) monitor_->advance(float(dt)), fill_monitor();
         } else if (race_->watched() && photo_pause_here() && m.pressed(PadButton::Select)) {
             return open_photo(app); // (the photo drive's B-spec run: its play mode 1 opens the pause too)
-        } else if (race_->watched()) {
+        } else if (race_->watched() && !results_shown()) {
             // B-spec's keys (the help strip's): Left / Right the pace, Triangle overtake, Cross the view,
             // R2 the display, Up / Down the car the views follow, Circle the pit (the player's car in at the
             // next pit entry), R1 the Race Monitor.
@@ -6128,7 +6126,7 @@ public:
         // The player's controls: the views and the pause by the controller's own buttons, as they go down.
         const auto [views, menu_buttons] = read_controls(app, pit_menu);
         const bool mine = !race_->watched() && !race_->replaying();
-        if (mine ? (views & input::RaceInput::kPlayView) != 0 && !race_->viewing() : !race_->watched() && !race_->viewing() && (m.pressed(PadButton::R1) || m.pressed(PadButton::Select))) {
+        if (!results_shown() && (mine ? (views & input::RaceInput::kPlayView) != 0 && !race_->viewing() : !race_->watched() && !race_->viewing() && (m.pressed(PadButton::R1) || m.pressed(PadButton::Select)))) {
             race_->next_view(); // (nothing during the opening shots)
             LOG_INFO("Drive: the view now %d%s%s", race_->mount(), app.touch_camera() ? " (the on-screen CAM)" : "", race_->opening() || race_->opening_tv() ? ", unchanged under the opening shots" : "");
         }
@@ -6233,7 +6231,7 @@ public:
         if (e.type == SDL_EVENT_MOUSE_WHEEL && large_field() && ((quick_ && !option_ && quick_grid_page()) || results_shown())) {
             const float wheel = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
             if (quick_) turn_quick_page(wheel > 0 ? -1 : wheel < 0 ? 1 : 0);
-            else field_cursor_ = std::clamp(field_cursor_ - int(std::lround(wheel * 3)), 0, int(race_->car_count()) - 1);
+            else turn_result_page(wheel > 0 ? -1 : wheel < 0 ? 1 : 0);
             return;
         }
         if (editor_) { // the camera editor takes the pointer (and the race never pauses)
@@ -6448,10 +6446,7 @@ public:
         }
         result_rows_up_ = false;
         if (results_shown()) {
-            if (large_field()) {
-                draw_field(ui, true, false);
-                result_rows_up_ = true;
-            } else if (result_ && hud_) {
+            if (result_ && hud_) {
                 // The rows' car icons (_EXT_CARICON<row + 1>) and the license trophies at their place among the movie's
                 // layers: the movie's fade-out covers them.
                 const auto& rows = race_->board().rows();
@@ -6466,6 +6461,7 @@ public:
                                          if (e.name.rfind("_EXT_CARICON", 0) == 0) {
                                              if (e.opacity > 0) result_rows_up_ = true;
                                              int row = std::atoi(e.name.c_str() + 12) - 1;
+                                             if (large_field()) row = result_page_.row(row);
                                              // (a points page's row: the car whose name it shows)
                                              if (points_phase_ >= 2 && row >= 0 && size_t(row) < ranking_shown_.size()) row = int(ranking_shown_[size_t(row)]);
                                              if (row >= 0 && size_t(row) < rows.size() && rows[size_t(row)].car >= 0) icons.push_back({size_t(rows[size_t(row)].car), e.x, e.y, e.opacity, false, false, e.h});
@@ -6477,6 +6473,10 @@ public:
             // The plain page only where the disc has no results movie: the frame the car finishes in, its movie is not open
             // yet (the next update opens it), and nothing is drawn in its place.
             else if (result_tried_) draw_results(ui);
+            if (large_field() && result_rows_up_)
+                ui.footer("{L1}/{R1}: results page  " + std::to_string(result_page_.first + 1) + "-" +
+                          std::to_string(std::min(result_page_.count, result_page_.first + race::ResultPage::kRows)) +
+                          " / " + std::to_string(result_page_.count) + "  {Cross}: continue");
         }
         if (panel_ && hud_ && !results_shown()) hud_->draw_pace(*monitor_movie_, *panel_);
         if (monitor_ && hud_ && race_ && race_->watched() && !race_->replaying()) {
@@ -9049,11 +9049,7 @@ private:
 
     void open_results(App& app) {
         result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear();
-        if (large_field()) {
-            field_result_mode_ = 0;
-            field_cursor_ = std::max(0, race_->flow().place(0) - 1);
-            return;
-        }
+        result_page_.reset(int(race_->car_count()), std::max(0, race_->flow().place(0) - 1));
         trophy_kind_ = -1, inset_shown_ = true;
         entered_name_.clear();
         const bool ahead = results_read_.valid();
@@ -9091,12 +9087,18 @@ private:
                 }
         }
         if (!result_movie_ && !license_movie_) return;
+        if (result_movie_ && !is_license(sequence_)) {
+            auto movie = std::make_shared<race::StrobeMovie>(*result_movie_);
+            race::prepare_result_pages(*movie, large_field());
+            result_movie_ = std::move(movie);
+        }
         auto host = [this, &app](const std::string& name, const std::vector<race::StrobePlayer::Value>& args) {
             using V = race::StrobePlayer::Value;
             std::string n = name;
             for (char& c : n) c = char(std::toupper(static_cast<unsigned char>(c)));
             race::ResultBoard& board = race_->board();
-            const int i = args.empty() ? -1 : args[0].to_int(-1);
+            const int slot = args.empty() ? -1 : args[0].to_int(-1);
+            const int i = large_field() ? result_page_.row(slot) : slot;
             const race::ResultBoard::Row* row = i >= 0 && size_t(i) < board.rows().size() ? &board.rows()[size_t(i)] : nullptr;
             // A championship's points pages (result.strb from frame 31; docs/formats/strobe.md): Drivers Point, each row's
             // points for its place (getPoint("R1") .. "R6": "+10 pt"); past the first race (isStage1) the Point Ranking,
@@ -9136,7 +9138,8 @@ private:
                     // (a row's point text: "+10 pt" by its place; once the points are added the totals, in the order before
                     // this race)
                     const std::string at = args.empty() ? std::string() : args[0].to_string();
-                    const int r = at.size() > 1 && (at[0] == 'R' || at[0] == 'r') ? std::atoi(at.c_str() + 1) - 1 : -1;
+                    const int local = at.size() > 1 && (at[0] == 'R' || at[0] == 'r') ? std::atoi(at.c_str() + 1) - 1 : -1;
+                    const int r = large_field() ? result_page_.row(local) : local;
                     if (r < 0 || size_t(r) >= board.rows().size()) return V::string({});
                     if (points_phase_ >= 2) return V::string(point_text(' ', total_of(ranking(false)[size_t(r)])));
                     return V::string(point_text('+', menus_->points_for_place(r)));
@@ -9156,13 +9159,13 @@ private:
                 if (points_phase_ >= 2 && n == "CB_PLAYERRANK") {
                     const std::vector<size_t> order = ranking(points_phase_ == 3);
                     for (size_t k = 0; k < order.size(); ++k)
-                        if (int(order[k]) == board.player_row()) return V::number(double(k));
+                        if (int(order[k]) == board.player_row()) return V::number(large_field() ? result_page_.player_slot(int(k)) : int(k));
                 }
             }
             // (docs/formats/race_flow.md "The results": the program's callbacks over its rows.)
             if (n == "CB_ISVISIBLE") return V::boolean(row != nullptr);
             if (n == "CB_STABLE") return V::boolean(row && board.take_changed(size_t(i)));
-            if (n == "CB_PLAYERRANK") return V::number(board.player_row());
+            if (n == "CB_PLAYERRANK") return V::number(large_field() ? result_page_.player_slot(board.player_row()) : board.player_row());
             if (n == "CB_GETNAME") return V::string(row && row->car >= 0 ? race_->car_short_name(size_t(row->car)) : std::string());
             if (n == "CB_GETTIME") return V::string(row ? row->time : std::string());
             if (n == "CB_ENABLEEXIT") return V::number(1);
@@ -9248,9 +9251,7 @@ private:
         race_->begin_run();
     }
 
-    // The results: each car's place, name and time, the player's row marked. (A plain page in place of
-    // the game's results movie.)
-    // Large fields use a bounded viewport over the full race data, never QuickWork's six-row projection.
+    // The race menus' original grid widgets, paged over the full QuickWork field.
     std::shared_ptr<menu::LiveWidget> quick_grid_page() const {
         if (!menus_ || option_ || menus_->open_pages().empty()) return {};
         const auto& page = menus_->open_pages().back();
@@ -9334,82 +9335,24 @@ private:
     std::weak_ptr<menu::LiveWidget> quick_page_;
 
     bool large_field() const { return race_ && race_->car_count() > 6 && !is_license(sequence_); }
-    void move_field_cursor(const MenuInput& m) {
-        int step = m.vertical();
-        if (m.pressed(PadButton::L1)) step -= 12;
-        if (m.pressed(PadButton::R1)) step += 12;
-        field_cursor_ = std::clamp(field_cursor_ + step, 0, int(race_->car_count()) - 1);
+    void turn_result_page(int direction) {
+        if (!large_field() || result_exit_ || !result_page_.turn(direction)) return;
+        race_->board().touch();
+        if (result_) race::refresh_result_page(*result_, result_page_);
     }
-    void draw_field(Ui& ui, bool results, bool menu) {
-        const bool points = results && field_result_mode_ > 0 && sequence_ == "championship" && menus_;
-        const int count = int(race_->car_count()), visible = 12;
-        field_cursor_ = std::clamp(field_cursor_, 0, count - 1);
-        const int first = std::clamp(field_cursor_ - visible / 2, 0, std::max(0, count - visible));
-        const float w = std::min(ui.width() - 32, 600.0f), x = (ui.width() - w) / 2, y = 24, row_h = 21;
-        ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 225});
-        ui.text(x + 12, y, points ? (field_result_mode_ == 2 ? "CHAMPIONSHIP STANDINGS" : "RACE POINTS") :
-                results ? "RACE RESULTS" : "STARTING GRID", colors::kText);
-        ui.text_right(x + w - 12, y, std::to_string(count) + " CARS", colors::kDim);
-        ui.text(x + 12, y + 24, "POS", colors::kDim);
-        ui.text(x + 60, y + 24, "CAR", colors::kDim);
-        ui.text_right(x + w - 12, y + 24, points ? "POINTS / TOTAL" : results ? "TIME / GAP" : "ENTRY", colors::kDim);
-        const auto rows = race_->flow().results();
-        const auto earned = [&](size_t car) { return menus_->points_for_place(race_->flow().place(car) - 1); };
-        const auto total = [&](size_t car) {
-            const auto& entrants = menus_->game().series.entrants;
-            return (car < entrants.size() ? entrants[car].points : 0) + earned(car);
-        };
-        std::vector<size_t> order;
-        if (results) {
-            for (const auto& r : rows) order.push_back(r.car);
-            if (points && field_result_mode_ == 2)
-                std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return total(a) > total(b); });
-        } else {
-            for (int i = 0; i < count; ++i) order.push_back(size_t(i));
-            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-                return race_->entry(a).grid_place < race_->entry(b).grid_place;
-            });
-        }
-        for (int i = first; i < std::min(count, first + visible); ++i) {
-            const size_t car = order[size_t(i)];
-            const float ry = y + 44 + row_h * float(i - first);
-            if (i == field_cursor_) ui.fill(x, ry - 3, w, row_h, colors::kHighlight);
-            const Color color = car == 0 ? colors::kAccent : colors::kText;
-            ui.text(x + 12, ry, std::to_string(i + 1), color);
-            ui.text(x + 60, ry, Ui::clip((car == 0 ? "YOU  " : "") + race_->car_name(car), w - 230), color);
-            std::string time = std::to_string(car + 1);
-            if (points) time = "+" + std::to_string(earned(car)) + " / " + std::to_string(total(car));
-            else if (results) {
-                const auto& r = rows[size_t(i)];
-                const auto& board = race_->board().rows();
-                if (size_t(i) < board.size() && board[size_t(i)].car == int(car)) time = board[size_t(i)].time;
-                else if (r.finished) {
-                    if (i > 0 && rows[0].finished)
-                        time = "+" + race::format_lap_time(r.total_ms - rows[0].total_ms);
-                    else time = race::format_lap_time(r.total_ms);
-                } else if (r.laps_behind > 0) time = "+" + std::to_string(r.laps_behind) + " laps";
-                else time = "Running...";
-            }
-            ui.text_right(x + w - 12, ry, time, color);
-        }
-        ui.text(x + 12, y + 44 + row_h * visible, std::to_string(first + 1) + "-" +
-                std::to_string(std::min(count, first + visible)) + " / " + std::to_string(count), colors::kDim);
-        ui.footer(sequence_ == "championship" && menus_
-            ? "{Up/Down}: scroll  {L1}/{R1}: page  {Square}: results/points/standings  {Cross}: continue"
-            : menu ? "{Up/Down}: scroll  {L1}/{R1}: page  {Cross}/{Triangle}: race menu"
-                   : "{Up/Down}: scroll  {L1}/{R1}: page  {Cross}: continue");
-    }
-    int field_cursor_ = 0;
-    int field_result_mode_ = 0;
+    race::ResultPage result_page_;
 
+    // A bounded fallback only when the disc has no results movie.
     void draw_results(Ui& ui) {
         const std::vector<race::RaceFlow::ResultRow> rows = race_->flow().results();
-        const float w = 360, row = 16, h = 40 + row * float(rows.size()), x = (ui.width() - w) / 2, y = (Ui::kHeight - h) / 2;
+        const size_t first = large_field() ? size_t(result_page_.first) : 0;
+        const size_t end = std::min(rows.size(), first + race::ResultPage::kRows);
+        const float w = 360, row = 16, h = 40 + row * float(end - first), x = (ui.width() - w) / 2, y = (Ui::kHeight - h) / 2;
         ui.fill(x, y, w, h, Color{0, 0, 0, 170});
         ui.text_center(y + 8, hud_ ? hud_->word("RaceResult") : std::string("RESULT"), colors::kText);
-        for (size_t i = 0; i < rows.size(); ++i) {
+        for (size_t i = first; i < end; ++i) {
             const race::RaceFlow::ResultRow& r = rows[i];
-            const float ry = y + 30 + row * float(i);
+            const float ry = y + 30 + row * float(i - first);
             const Color c = r.car == 0 ? colors::kAccent : colors::kText;
             ui.text(x + 12, ry, std::to_string(i + 1), c);
             ui.text(x + 40, ry, Ui::clip(race_->car_name(r.car), 200), c);

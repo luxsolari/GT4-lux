@@ -103,8 +103,10 @@ Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II 
    places (a rolling start: the extra cars further back in the line). Fields over six use the original race menu's
    grid widgets with L1/R1 or mouse-wheel paging. Every row keeps its actual position, car, paint chip and available
    stats; the player's row is highlighted. Start, tuning and replay actions remain on that page.
-   At the finish, the full-field results table shows every position and its time or gap; Up/Down scrolls,
-   L1/R1 pages and Cross continues. In B-spec, Up/Down selects the followed car and the Race Monitor shows
+   At the finish, GT4's animated results screen pages over the full field, starting on the player's page.
+   L1/R1 or the mouse wheel changes pages; ranks, car pictures and times/gaps follow the selected page.
+   The screen waits for Cross to continue, with no automatic timeout (championship points pages also wait for confirmation).
+   In B-spec, Up/Down selects the followed car and the Race Monitor shows
    its six-row page; car IDs on the monitor are numbered by starting position for fields over six.
    The map marks every car and labels the followed one, so packed grids do not become overlapping numbers.
    Each opponent has a skill (left and right on its row;

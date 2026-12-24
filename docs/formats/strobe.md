@@ -395,6 +395,18 @@ slide and fade in about 60 pictures a second instead of 12. The frames, their sc
 timing stay the program's.
 
 
+### Expanded fields and explicit confirmation in this fork
+
+`race/result_pages.*` adapts a host-owned copy of the results movie. It removes invisible timer sprites
+that occupy the same frame interval as a confirmation button; the opening wait and visible animation
+remain. Each results/points stage therefore waits for confirmation rather than automatically advancing.
+
+For fields over six, the six `R1`..`R6` instances form a viewport over the full result board. Callbacks,
+player highlighting, championship ranking and car-icon lookups translate visible slots through the
+same page offset. Only the baked rank glyphs become writable text inside their original animated
+`RANK` sprites. Page changes invalidate the displayed board rows and hide unused slots on the final
+page. L1/R1 and the mouse wheel page without restarting the opening animation or changing the camera.
+
 ## The license test's results (`menu/<language>/result_license.strb`)
 
 `ResultLicense::vf12` (0x3E1BF8) names `result_license.strb`, in the menus' language's folder: the US

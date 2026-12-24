@@ -1,5 +1,17 @@
 # Journal
 
+## 2026-12-23 — Native finish results with paging and no timeout
+
+- User playtest confirmed integrated race menus; requested replacing the separate immediate finish viewer with native GT4 results, retaining explicit dismissal rather than automatic transition after ~15 seconds.
+- Removed the expanded-field full-screen viewer path. `screen_race.cpp` now runs the disc's `result.strb` for expanded fields too. Its original animated rows, car pictures, times/gaps and championship points stages use a shared six-slot page offset; player page opens first, L1/R1 or wheel pages, Cross continues through the normal native transition.
+- Added `race/result_pages.*`: modifies a host-owned movie copy, replacing baked rank glyphs with two-digit-capable text in their original transforms and removing invisible timeout sprites paired with confirmation buttons. Opening wait, visible animation and buttons remain. Repeated preparation is idempotent. Missing-movie fallback is bounded to six rows.
+- Verified normal Release builds of `gt4r` and `gt4r_tests`. Targeted tests with Spec II: 4 run, 0 failed (page boundaries, 6/7/32-car native movie paging, original results movie, championship first/later race confirmations). Each adapted native screen/stage held for 40 seconds without exiting; explicit confirmation advanced/exited. Short last pages restore all six slots when paging back.
+- Full no-disc suite: 526 run, 679 skipped, the same 11 baseline checks failing in the two input simulation tests.
+- Isolated 32-car finish smoke exited 0. Visually checked `finish-final-player.png` (player eighth highlighted), `finish-final-last.png` (31/32 with matching cars and times), `finish-final-first.png` (1–6) and `finish-final-continued.png` (normal replay transition after confirmation), under `%LOCALAPPDATA%/Temp/opencode/`. Earlier long-hold screenshot `finish-native-wait.png` verified another 20 seconds on the results page. Final run logged no camera changes from paging buttons.
+- Checks caught reversed rank-frame colors (original movie uses second frame for the player) and R1 paging leaking to the underlying view controls; both corrected and verified. Initial highlight test assumed the wrong movie frame; replaced with actual drawn text/color verification.
+- Open: other-disc visual checks and full end-to-end expanded championship persistence remain in the prior backlog. Native championship movie timing/confirmations tested with the real asset and synthetic board callbacks; an actual expanded multi-race campaign is not claimed.
+- Files: `src/gt4r/race/result_pages.*`, `src/gt4r/app/screen_race.cpp`, `tests/test_result_pages.cpp`, `docs/PLAYING.md`, `docs/formats/strobe.md`. Ruled out restarting the whole movie to change page because it would replay the finish delay and row entrance; only displayed row bindings are refreshed. Disc assets read locally into temporary storage, not added to the repository.
+
 ## 2026-12-23 — Integrated grid paging and expanded B-spec monitor
 
 - Standing goal confirmed by user: in-game surfaces must support up to 32 cars across racing modes, not a separate Quick race viewer.
