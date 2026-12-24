@@ -233,7 +233,7 @@ void add_distance(Database& d, CarRecord& rec, float meters);
 // A championship's points for a place (0x6A6EF0 of the program), its race count by its label.
 constexpr u32 kChampionshipPoints = 0x6A6EF0;
 // A championship's points for a place (0 first): a mod event's own (`race` one of its codes), else the program's.
-s32 championship_points(Database& d, int place, const std::string& race = {});
+s32 championship_points(Database& d, int place, const std::string& race = {}, int field = 0);
 int series_race_count(const std::string& label);
 // A course's attribute text (MCourseData.GetAttrString, 0x447F08: the UnistrDB string the COURSE row's +0x08 names).
 std::string course_attribute(Database& d, const std::string& course);

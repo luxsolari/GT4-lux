@@ -4,6 +4,7 @@
 #include "gt4r/menu/game_bspec.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace gt4r::menu::bspec {
 
@@ -102,7 +103,11 @@ std::array<u8, 0x40> race_record(const Book& b, int k, const u8* course_marks) {
     return out;
 }
 
-void write_back(Book& b, int k, const std::array<u8, 0x40>& record, bool doubled, int courses, u8* course_marks) {
+void write_back(Book& b, int k, const std::array<u8, 0x40>& record, bool doubled, int courses, u8* course_marks, double gain_multiplier) {
+    const auto scale_gain = [&](s32 old, s32 value, s32 cap) {
+        if (value <= old || gain_multiplier == 1.0) return value;
+        return s32(std::min<s64>(cap, old + s64(std::llround(double(value - old) * gain_multiplier))));
+    };
     for (int t = 0; t < 3; ++t)
         for (int r = 0; r < 8; ++r) {
             if (k == 0 && r == 7) continue;
@@ -112,7 +117,7 @@ void write_back(Book& b, int k, const std::array<u8, 0x40>& record, bool doubled
                 v = s32(at) + 2 * (v - s32(at));
                 if (0xFFFF < v) v = 0xFFFF;
             }
-            at = u16(v);
+            at = u16(scale_gain(at, v, 0xFFFF));
         }
     if (!course_marks) return;
     for (int s = 0; s < courses && s < 2; ++s)
@@ -123,8 +128,9 @@ void write_back(Book& b, int k, const std::array<u8, 0x40>& record, bool doubled
                 v = old + 2 * (v - old);
                 if (!(v < 0x100)) v = 0xFF;
             }
+            v = scale_gain(old, v, 0xFF);
             u16& total = b[size_t((s + 1) * 64 + 7 * 8)];
-            total = u16(total + (v - old));
+            total = gain_multiplier == 1.0 ? u16(total + v - old) : u16(std::clamp<s32>(s32(total) + v - old, 0, 0xFFFF));
             course_marks[s * 4 + i] = u8(v);
         }
 }

@@ -555,7 +555,7 @@ TEST(disc_mod_event_points_and_prize_car) {
     if (!r.ok) std::printf("  error: %s\n", r.error.c_str());
     const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
     CHECK(menu::championship_points(n->db(), 0, "am_x_m_prize_0201") == 25 && menu::championship_points(n->db(), 2, "am_x_m_prize_0200") == 15 &&
-          menu::championship_points(n->db(), 3, "am_x_m_prize_0201") == 0 && menu::championship_points(n->db(), 0, "am_sunday_0501") == 10);
+          menu::championship_points(n->db(), 3, "am_x_m_prize_0201") == 0 && menu::championship_points(n->db(), 0, "am_sunday_0501") == 12);
     script::Vm& vm = m.f->rt->vm();
     const std::vector<Value>* detail = vm.lookup("GTmodeProject::PresentData::detail_carlist").items();
     const std::vector<Value>* content = vm.lookup("GTmodeProject::PresentData::content_carlist").items();

@@ -268,10 +268,10 @@ TEST(disc_gt_mode_loop_championship) {
             const int unit = menu::natives_of(*f.rt)->db().race_unit(q.request.race);
             CHECK(unit >= 0 && (g.race_units[size_t(unit)] & 0xFFF) == 2); // "event", first as the best and the last
         }
-        // Points 10, 6, 4, 3, 2, 1 by place: the player second in the second race.
+        // The top half of six scores 12, 7, 1: the player second in the second race.
         CHECK(g.series.label == "jp_mazda_roadster_0500" && g.series.races_run == k && g.series.race_count == 5 && g.series.entrants.size() == 6);
         if (g.series.entrants.size() >= 2)
-            CHECK(g.series.entrants[0].points == (k >= 2 ? 10 * k - 4 : 10) && g.series.entrants[1].points == (k >= 2 ? 6 * (k - 1) + 10 : 6));
+            CHECK(g.series.entrants[0].points == (k >= 2 ? 12 * k - 5 : 12) && g.series.entrants[1].points == (k >= 2 ? 7 * (k - 1) + 12 : 7));
         // The race's own prize, also on the last race: the grand prize is paid apart (`GrandPrize`).
         CHECK(paid > 0 && q.work().get("prize") == paid && q.work().get("GrandPrize") == (k == 5 ? q.work().get("GrandPrize") : 0));
         if (k == 5) {
@@ -290,7 +290,7 @@ TEST(disc_gt_mode_loop_championship) {
         // Session Results' Pts and Total: the place's points and the points so far (0x11A168).
         if (k == 1) {
             const std::vector<menu::QuickRow>& rows = q.work().rows;
-            CHECK(rows.size() == 6 && rows[0].weight == 10 && rows[0].power == 10 && rows[5].weight == 1);
+            CHECK(rows.size() == 6 && rows[0].weight == 12 && rows[0].power == 12 && rows[5].weight == 0);
         }
         // The results' title names the race by the text's marks ("{0} Race No. {1}").
         const std::string title = f.text_of("GridTitle_text");
@@ -754,7 +754,7 @@ TEST(disc_gt_mode_loop_championship_tuning_car_grand_prix_taken_up_again) {
     const int order[] = {3, 2, 5, 1, 4, 0};
     for (size_t i = 0; i < r.order.size(); ++i) r.order[i].entry = order[i], r.order[i].car = drawn[size_t(order[i])];
     r1.ran(r);
-    const s32 points[] = {1, 3, 6, 10, 2, 4};
+    const s32 points[] = {0, 0, 7, 12, 0, 1};
     CHECK(g.series.races_run == 1 && g.series.entrants.size() == 6);
     for (size_t k = 0; k < 6 && k < g.series.entrants.size(); ++k) CHECK(g.series.entrants[k].points == points[k]);
     g.suspend_series(true);
@@ -780,16 +780,16 @@ TEST(disc_gt_mode_championship_retired_rows_and_abandon) {
     menu::complete_race_request(*f.rt, q);
     const std::string race1_course = q.course;
     CHECK(!race1_course.empty());
-    // Retiring Race 1 awards 0 to the player and 10/6/4/3/2 to the opponents and exposes them on QuickWork::rows.
+    // Retiring Race 1 awards 0 to the player and 12/7/1/0/0 to the opponents and exposes them on QuickWork::rows.
     menu::start_quick_work(*f.rt, q);
     menu::RaceResult retired;
     retired.kind = menu::RaceResult::Kind::Championship, retired.series = "pr_classic_0500", retired.race = "pr_classic_0501";
     retired.course = race1_course, retired.garage_slot = 0, retired.finished = false, retired.place = 5;
     for (int i = 0; i < 6; ++i) retired.order.push_back({i == 5 ? 0 : i + 1, g.garage[0].car, 0, false, 0});
     f.rt->race_finished(retired);
-    CHECK(g.series.races_run == 1 && g.series.entrants.size() == 6 && g.series.entrants[0].points == 0 && g.series.entrants[1].points == 10);
+    CHECK(g.series.races_run == 1 && g.series.entrants.size() == 6 && g.series.entrants[0].points == 0 && g.series.entrants[1].points == 12);
     const menu::QuickWork& w = menu::quick_work(g);
-    CHECK(w.rows.size() == 6 && w.rows[0].weight == 10 && w.rows[0].power == 10 && w.rows[5].weight == 0 && w.rows[5].power == 0);
+    CHECK(w.rows.size() == 6 && w.rows[0].weight == 12 && w.rows[0].power == 12 && w.rows[5].weight == 0 && w.rows[5].power == 0);
     // Midway through Race 2 the menu's between-races flag can still be off. Rebuilding the
     // quick menu on a cold resume must leave Race 1's points and the exact opponent rows intact.
     CHECK(!g.suspended);
@@ -800,7 +800,7 @@ TEST(disc_gt_mode_championship_retired_rows_and_abandon) {
     menu::start_quick_work(*f.rt, q, menu::QuickStart::ResumeRun);
     CHECK(g.series.races_run == 1 && g.series.entrants.size() == 6);
     if (g.series.entrants.size() != 6) return;
-    CHECK(g.series.entrants[1].code == opponent && g.series.entrants[1].paint == 4 && g.series.entrants[1].points == 10);
+    CHECK(g.series.entrants[1].code == opponent && g.series.entrants[1].paint == 4 && g.series.entrants[1].points == 12);
     // Suspending, then abandoning via GT mode's abandonRace(), must clear series so re-entering starts at Race 1.
     g.suspend_series(true);
     CHECK(g.suspended == 1 && g.suspended_session == 1);

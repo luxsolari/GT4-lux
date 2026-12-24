@@ -7,6 +7,7 @@
 
 #include "gt4r/race/car_liveries.h"
 #include "gt4r/race/aspec_points.h"
+#include "gt4r/race/rewards.h"
 #include "gt4r/race/race_flow.h"
 
 #include "gt4r/sim/showroom.h"
@@ -1704,7 +1705,8 @@ int RaceWorld::aspec_points(bool mission) const {
     if (const db::PartId train = session_->equipment(0).part(sim::Equipment::Drivetrain); loose && train != db::kNoPart)
         if (const db::Table* t = app_.db()->table("DRIVETRAIN"))
             if (const ByteSpan r = t->row(db::part_row_id(train)); r.size() > 0x10) loose = r[0x10] != 2;
-    return race::aspec_points(ratings, 0, mission, loose);
+    return race::field_aspec_points(race::aspec_points(ratings, 0, mission, loose), int(ratings.size()),
+                                   race::original_reward_field(setup_.event_row), mission);
 }
 
 void RaceWorld::set_driving_mode(bool bspec) {

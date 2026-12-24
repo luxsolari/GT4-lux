@@ -36,6 +36,6 @@ std::array<u8, 0x40> race_record(const Book& b, int k, const u8* course_marks);
 // The record after the race back into the book (0x468860): each cell of column k takes the record's value, or
 // with `doubled` the old one plus twice the change (at most 0xFFFF); with `courses` (1 or 2 sets) the course's
 // marks take the record's high bytes the same way (at most 255) and the change is added to the courses' sums.
-void write_back(Book& b, int k, const std::array<u8, 0x40>& record, bool doubled, int courses, u8* course_marks);
+void write_back(Book& b, int k, const std::array<u8, 0x40>& record, bool doubled, int courses, u8* course_marks, double gain_multiplier = 1.0);
 
 } // namespace gt4r::menu::bspec

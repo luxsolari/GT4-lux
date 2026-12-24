@@ -426,6 +426,7 @@ private:
             menu::text_measure().measure = [drawer](const LiveWidget& face, float& w, float& h) { drawer->measure(face, w, h); };
             cursor_ = {};
             runtime_->boot();
+            runtime_->game().default_race_field_size = std::clamp(std::atoi(app.config().get("races", "field_size").value_or("0").c_str()), 0, 32);
             if (pending_resume_) {
                 race::suspend::Checkpoint cp = std::move(*pending_resume_);
                 pending_resume_.reset();
@@ -620,6 +621,7 @@ private:
             if (player_ && keys_on && m.pressed(PadButton::Select) && select_is_ours()) return use_button(app);
             // The Options' tiles as ours (app/options_tiles.h), before the keys reach the page.
             if (player_) options_tiles_.tidy(*runtime_);
+            runtime_->game().default_race_field_size = std::clamp(std::atoi(app.config().get("races", "field_size").value_or("0").c_str()), 0, 32);
             consumption_options_.tidy(*runtime_, app.config(), [&app] { app.save_config(); }, net::lobby().active());
             if (app.db()) arcade_options_.tidy(*runtime_, *app.db(), app.config(), [&app] { app.save_config(); });
             // A button configuration or the Screen page: its table is hidden (hide_key_table); Cross (or Circle) is the button in its place,

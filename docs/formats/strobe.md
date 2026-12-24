@@ -406,6 +406,9 @@ player highlighting, championship ranking and car-icon lookups translate visible
 same page offset. Only the baked rank glyphs become writable text inside their original animated
 `RANK` sprites. Page changes invalidate the displayed board rows and hide unused slots on the final
 page. L1/R1 and the mouse wheel page without restarting the opening animation or changing the camera.
+Championship `BAR.TIME.POINT` text is also rebound: the disc initializes it only when entering the
+stage, so page changes explicitly call `getPoint` again. Otherwise lower pages retain the previous
+page's points even though their ranks and car names have moved.
 
 ## The license test's results (`menu/<language>/result_license.strb`)
 

@@ -33,6 +33,6 @@ struct ResultPage {
 // the RANK sprites' baked digits with writable text in their original animated transforms.
 void prepare_result_pages(StrobeMovie& movie, bool numbered);
 // After advancing the movie, rebind ranks and hide unused slots on the last page.
-void refresh_result_page(StrobePlayer& player, const ResultPage& page);
+void refresh_result_page(StrobePlayer& player, const ResultPage& page, bool points = false);
 
 } // namespace gt4r::race

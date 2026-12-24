@@ -12,6 +12,7 @@
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/pit_tires.h"
 #include "gt4r/sim/showroom.h"
+#include "gt4r/race/rewards.h"
 
 #include "gt4r/formats/db/specdb_prologue.h"
 
@@ -32,6 +33,34 @@ namespace {
 u16 r16(ByteSpan r, size_t o) { return r.size() >= o + 2 ? u16(r[o] | r[o + 1] << 8) : 0; }
 u32 r32(ByteSpan r, size_t o) { return r.size() >= o + 4 ? u32(r[o]) | u32(r[o + 1]) << 8 | u32(r[o + 2]) << 16 | u32(r[o + 3]) << 24 : 0; }
 u8 r8(ByteSpan r, size_t o) { return o < r.size() ? r[o] : 0; }
+
+bool fixed_rewards(const std::string& label) {
+    // License tests and missions keep their own medal/challenge schedules, including region prefixes.
+    for (size_t from : {size_t(0), size_t(2)})
+        if (label.size() > from + 2 && label[from] == 'l' && (label[from + 1] == '0' || label[from + 1] == 'i')) return true;
+    return false;
+}
+
+int reward_preview_field(Database& d, const std::string& label, ByteSpan row) {
+    const int original = race::original_reward_field(row);
+    if (!d.rt || !d.db || d.db->prologue() || fixed_rewards(label)) return original;
+    const GameState& g = d.rt->game();
+    if (g.during_quick_menu && g.quick_work && !g.quick_work->rows.empty())
+        return race::reward_field(int(g.quick_work->rows.size()));
+    if (g.suspended && label == g.series.label && !g.series.entrants.empty())
+        return race::reward_field(int(g.series.entrants.size()));
+    // Created events own their field; ordinary events use the host's GT field setting.
+    int selected = d.db->mod_events().rules(label) ? original : g.default_race_field_size;
+    if (selected <= 0) selected = original;
+    const ByteSpan course = d.row("COURSE", d.label(u64(r32(row, 0)) | u64(r32(row, 4)) << 32));
+    return race::selected_field(selected, course.size() > 0x11 ? course[0x11] : original);
+}
+
+s64 balanced_prize(ByteSpan row, int field, int place) {
+    std::array<s64, 6> prizes{};
+    for (size_t i = 0; i < prizes.size(); ++i) prizes[i] = s64(r16(row, 0x20 + 2 * i)) * 100;
+    return race::field_prize(prizes, field, race::original_reward_field(row), place);
+}
 
 } // namespace
 
@@ -125,12 +154,18 @@ void install_race_classes(GameNatives& n, script::Module& menu) {
             return Value::array({number(s16(r16(r, 0x38))), number(s16(r16(r, 0x3A)))});
         });
         // Prizes: places 1 .. 6 (+0x20, u16 x 100 credits); the series' (+0x2C).
-        race->method("getPrize", [row](Vm&, const Value&, Args a) {
+        race->method("getPrize", [row, np, found](Vm&, const Value&, Args a) {
             const s32 p = arg_int(a, 0);
+            if (np->db().db && !np->db().db->prologue() && !fixed_rewards(found))
+                return number(s32(balanced_prize(row(), reward_preview_field(np->db(), found, row()), p)));
             return number(p >= 0 && p < 6 ? s32(r16(row(), 0x20 + 2 * size_t(p))) * 100 : 0);
         });
-        race->method("getPrizeGC", [row](Vm&, const Value&, Args) { return number(s32(s16(r16(row(), 0x2C))) * 100); });
-        // The championship's points: 10, 6, 4, 3, 2, 1 (the program's table at 0x6A6EF0).
+        race->method("getPrizeGC", [row, np, found](Vm&, const Value&, Args) {
+            const s64 base = s64(s16(r16(row(), 0x2C))) * 100;
+            return number(s32(np->db().db && !np->db().db->prologue() && !fixed_rewards(found) ?
+                gt4r::race::scaled_reward(base, reward_preview_field(np->db(), found, row()), gt4r::race::original_reward_field(row())) : base));
+        });
+        // The current field's championship points (or a created championship's explicit schedule).
         race->method("getAdditionalDriversPoints", [np, found](Vm&, const Value&, Args a) { return number(championship_points(np->db(), arg_int(a, 0), found)); });
         // getAllowedCarList(): the GENERIC_CAR labels of the row's ALLOW_ENTRY row (0x1A2BB0: its 60 slots of 8 bytes,
         // a slot of all 0xFF empty and skipped, not the list's end); nil when the race has none.
@@ -156,17 +191,21 @@ namespace gt4r::menu {
 
 // A championship's points for a place (0 first; the program's signed bytes at 0x6A6EF0, read
 // from the user's own program; none when its tables are not mapped).
-s32 championship_points(Database& d, int place, const std::string& race) {
+s32 championship_points(Database& d, int place, const std::string& race, int field) {
     if (!race.empty() && d.db && !d.db->prologue())
         if (const db::ModEventSeries* m = d.db->mod_events().series_of(race); m && !m->points.empty())
             return place >= 0 && size_t(place) < m->points.size() ? m->points[size_t(place)] : 0;
+    if (d.db && !d.db->prologue())
+        return gt4r::race::field_championship_points(field > 0 ? field : reward_preview_field(d, race, d.row("RACE", race)), place);
     if (place < 0 || place >= 6 || !d.program.known()) return 0;
     return s32(s8(d.program.b(kChampionshipPoints + u32(place))));
 }
 
 s32 Runtime::points_for_place(int place) {
     const std::shared_ptr<GameNatives> n = natives_of(*this);
-    return n ? championship_points(n->db(), place, game().series.label.empty() ? game().race.race : game().series.label) : 0;
+    const int field = game().quick_work && !game().quick_work->rows.empty() ? int(game().quick_work->rows.size()) :
+        int(game().series.entrants.size());
+    return n ? championship_points(n->db(), place, game().series.label.empty() ? game().race.race : game().series.label, field) : 0;
 }
 
 // A distance driven added to a car's condition as the race's step does (0x35DE20, 0x35DD00):
@@ -458,7 +497,12 @@ s64 Runtime::race_finished(const RaceResult& r) {
     u32 no_record = 0;
     u32& w = unit >= 0 ? s.race_units[size_t(unit)] : mod_race ? s.mod_race_units.emplace(race, 0xFFF0u).first->second : no_record;
     const ByteSpan row = d.row("RACE", race);
-    auto prize_of = [&row](int place) { return place >= 0 && place < 6 && row.size() >= 0x2C ? s64(u16(row[0x20 + 2 * size_t(place)] | row[0x21 + 2 * size_t(place)] << 8)) * 100 : 0; };
+    const bool balanced = d.db && !d.db->prologue() && (r.kind == RaceResult::Kind::Event || r.kind == RaceResult::Kind::Championship);
+    const int field = gt4r::race::reward_field(r.order.empty() ? gt4r::race::original_reward_field(row) : int(r.order.size()));
+    auto prize_of = [&](int place) {
+        if (balanced) return balanced_prize(row, field, place);
+        return place >= 0 && place < 6 ? s64(r16(row, 0x20 + 2 * size_t(place))) * 100 : 0;
+    };
     static const char* const kNames[16] = {"1", "2", "3", "4", "5", "6", "7", "8", "abandon", "gold", "silver", "bronze", "red", "failed", "view", "NONE"};
     auto result_number = [](const std::string& name) {
         for (u32 i = 0; i < 16; ++i)
@@ -495,7 +539,8 @@ s64 Runtime::race_finished(const RaceResult& r) {
         if (!same || below) {
             note(same ? "B-spec: a doubled change below zero, the book kept" : "B-spec: the run did not start from the saved book, the book kept");
         } else {
-            bspec::write_back(s.bspec_book, cls, *r.bspec_record, doubled, at ? 2 : 0, at ? s.course_record.data() + *at + 0x228 : nullptr);
+            bspec::write_back(s.bspec_book, cls, *r.bspec_record, doubled, at ? 2 : 0, at ? s.course_record.data() + *at + 0x228 : nullptr,
+                             balanced ? gt4r::race::field_reward_multiplier(field, gt4r::race::original_reward_field(row)) : 1.0);
             // The sequence's next run starts from the book as it is now (0x468710 is called before every run).
             s.race.bspec_book = s.bspec_book;
             if (at) std::copy_n(s.course_record.data() + *at + 0x228, 8, s.race.bspec_course_marks.begin());
@@ -556,7 +601,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             fill_rows(true);
         } else {
             const int p = std::clamp(place, 0, 15);
-            prize = prize_of(p);
+            prize = prize_of(place);
             if (p < 6) ++s.rank_counts[size_t(p) + 1];
             s.total_prize_money += prize;
             if (!r.watched && r.score >= 0) unit_score(w, r.score);
@@ -589,7 +634,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
                 if (size_t(f.entry) >= s.series.entrants.size()) s.series.entrants.resize(size_t(f.entry) + 1);
                 GameState::Series::Entrant& e = s.series.entrants[size_t(f.entry)];
                 if (e.code == ~u64(0)) e.code = d.code(kCarTable, f.car), e.paint = f.paint;
-                e.points += championship_points(d, k, series);
+                e.points += championship_points(d, k, series, field);
                 ++k;
             }
         };
@@ -611,13 +656,13 @@ s64 Runtime::race_finished(const RaceResult& r) {
             };
             size_t i = 0;
             for (const RaceResult::Finisher& f : r.order)
-                if (f.entry != 0 && i < work.rows.size()) put(i, f, championship_points(d, int(i), series)), ++i;
+                if (f.entry != 0 && i < work.rows.size()) put(i, f, championship_points(d, int(i), series, field)), ++i;
             for (const RaceResult::Finisher& f : r.order)
                 if (f.entry == 0 && i < work.rows.size()) put(i, f, 0), work.set("playerGridNumber", s32(i));
         } else {
             add_points(false);
             const int p = std::clamp(place, 0, 15);
-            prize = prize_of(p);
+            prize = prize_of(place);
             if (p < 6) ++s.rank_counts[size_t(p) + 1];
             if (!r.watched && r.score >= 0) unit_score(w, r.score);
             if (!last && recorded) unit_result(w, 2, u32(p)); // (driven or watched: only the score is the driver's)
@@ -628,7 +673,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             // entrant's points so far (+0x364 + 4 i, getPower: Total).
             for (size_t i = 0; i < work.rows.size() && i < r.order.size(); ++i) {
                 const int entry = r.order[i].entry;
-                work.rows[i].weight = championship_points(d, int(i), series);
+                work.rows[i].weight = championship_points(d, int(i), series, field);
                 work.rows[i].power = entry >= 0 && size_t(entry) < s.series.entrants.size() ? s.series.entrants[size_t(entry)].points : 0;
             }
         }
@@ -641,7 +686,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             const s32 mine = s.series.entrants[0].points;
             bool won = true;
             int rank = 0;
-            for (size_t k = 1; k < std::max<size_t>(6, s.series.entrants.size()); ++k) {
+            for (size_t k = 1; k < s.series.entrants.size(); ++k) {
                 const s32 other = k < s.series.entrants.size() ? s.series.entrants[k].points : 0;
                 if (other >= mine) won = false, ++rank;
             }
@@ -649,6 +694,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             if (won) {
                 const ByteSpan srow = row;
                 grand = srow.size() >= 0x2E ? s64(s16(u16(srow[0x2C] | srow[0x2D] << 8))) * 100 : 0;
+                if (balanced) grand = gt4r::race::scaled_reward(grand, field, gt4r::race::original_reward_field(row));
                 if (series_unit >= 0) unit_result(s.race_units[size_t(series_unit)], 2, 0);
                 else if (mod_race && d.code(kRaceTable, series) != kNoCode) unit_result(s.mod_race_units.emplace(series, 0xFFF0u).first->second, 2, 0);
                 day.b2 = 0;

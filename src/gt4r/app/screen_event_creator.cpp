@@ -16,6 +16,7 @@
 // Export .zip writes the event as a mod of its own (formats/db/mod_events.h mod_event_zip) that the Mods page installs.
 
 #include "gt4r/app/app.h"
+#include "gt4r/race/rewards.h"
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/text_field.h"
@@ -277,8 +278,9 @@ private:
         return rooms_[course] = n >= 6 ? kMaxOpponents : std::clamp(n - 1, 0, kMaxOpponents);
     }
     int game_points(int place) {
-        if (menu::Runtime* rt = menus()) return rt->points_for_place(place);
-        return 0;
+        const int field = ed_.races.empty() ? 6 :
+            std::min(ed_.races.front().cars >= 0 ? ed_.races.front().cars + 1 : 6, course_room(ed_.races.front().course) + 1);
+        return race::field_championship_points(field, place);
     }
 
     std::string course_name(const std::string& label) const {
@@ -655,7 +657,7 @@ private:
     }
 
     void build_prizes(PageRows& r) {
-        for (size_t k = 0; k < 6; ++k) sum_row(r, ordinal(int(k) + 1) + " place", ed_.prizes[k], max_prize_);
+        for (size_t k = 0; k < 6; ++k) sum_row(r, ordinal(int(k) + 1) + " (base ladder)", ed_.prizes[k], max_prize_);
         if (ed_.championship) {
             sum_row(r, "Champion's bonus", ed_.bonus, max_bonus_);
             r.action("Points", points_summary(), "the points each place scores", [this] { open(Page::Points); });
@@ -684,7 +686,7 @@ private:
     }
 
     std::string points_summary() {
-        if (ed_.points.empty()) return "The game's";
+        if (ed_.points.empty()) return "Automatic (top half)";
         std::string s;
         for (int v : ed_.points) s += (s.empty() ? "" : ", ") + std::to_string(v);
         return s;
@@ -705,7 +707,7 @@ private:
             };
         }
         r.heading("");
-        r.action("The game's points", "", "score as the game's championships do", [this] { ed_.points.clear(), dirty_ = true; });
+        r.action("Automatic points", "", "score the top half of each race's field; the last scoring place earns 1", [this] { ed_.points.clear(), dirty_ = true; });
         put_back_row(r);
     }
 
@@ -865,9 +867,12 @@ private:
                  "car with the tune shops' parts you choose, the rest its own.", colors::kDim);
         } else if (p.kind == Page::Prizes) {
             line("Up to " + money(max_prize_) + " a place, what this disc's races pay.", colors::kDim);
+            line("Expanded grids spread the six-place prize ladder from first to last. Your event's declared field is the reward baseline.", colors::kDim);
             line("The prize car is given once, the first time the event is won.", colors::kDim);
         } else if (p.kind == Page::Points) {
             line("The points each place scores in a round of the championship.", colors::kDim);
+            if (ed_.points.empty())
+                line("Automatic: the top half scores, rounded up; the last scoring place earns 1. This preview uses the first race's field.", colors::kDim);
         } else if (p.kind == Page::Rules || p.kind == Page::Allowed) {
             line("The rules Gran Turismo mode checks before you enter: the license, the car's type, drivetrain and engine, and "
                  "the list of the cars allowed.", colors::kDim);

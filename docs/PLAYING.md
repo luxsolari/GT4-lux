@@ -183,6 +183,31 @@ companion files inside the save folder. Copy the whole folder when moving these 
 an extended championship whose required companion is missing or mismatched. Stock six-entry saves still load.
 Suspended races support all 32 entries.
 
+### Grid-size reward balancing
+
+Automatic championship points go to the **top half of the field, rounded up**. The last scoring place
+gets one point; everyone behind it gets zero. With 32 cars, P1–P16 receive:
+
+**25, 20, 18, 16, 14, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1.**
+
+The schedule uses descending one-point steps with front-of-field bonuses of 9/5/4/3/2/1, except
+that the last scoring place always gets one. Six cars therefore score 12/7/1 for P1–P3.
+An explicitly edited championship points table still takes precedence. Event Creator's
+**Automatic (top half)** previews the first race's field and adapts at each round.
+
+Credits use the event's original field as the baseline. The prize ladder stretches over the actual
+finishing positions and is multiplied by **sqrt(actual field / original field)**; the championship
+winner's cash bonus uses the same factor. Expanding a six-car event to 32 gives approximately **2.31x**:
+a 5,000-credit win becomes 11,547 credits. Unfinished players receive no cash. A created event uses
+its authored field as the baseline, with its six prize values forming the expanded ladder.
+
+A-spec keeps the existing car-strength calculation and win requirements, then applies that field
+factor, capped at **200** for ordinary races (60 becomes 139 in a six-to-32 expansion). Mission scores
+retain their own fixed rules. B-spec applies the factor to **newly earned learning only**, after the
+existing win bonus; saved experience and the 10,000-point career ceiling are retained.
+
+Native prize previews, results and championship standings use the same reward calculations.
+
 ### Tire wear and fuel consumption
 
 Arcade has the two rate controls in **Driving Options** and in the native **Options → Arcade** page.

@@ -6173,7 +6173,7 @@ public:
                 }
                 if (m.pressed(PadButton::Cross) && !online_) result_->key(0x20);
                 result_->advance(float(dt));
-                if (large_field()) race::refresh_result_page(*result_, result_page_);
+                if (large_field()) race::refresh_result_page(*result_, result_page_, points_phase_ > 0);
                 // (an online race's page stays until the players leave it: the movie's own end starts it again)
                 if (online_ && result_exit_) result_exit_ = false, result_->restart(), race_->board().touch();
                 leave = result_exit_;
@@ -9350,7 +9350,7 @@ private:
                     const int local = at.size() > 1 && (at[0] == 'R' || at[0] == 'r') ? std::atoi(at.c_str() + 1) - 1 : -1;
                     const int r = large_field() ? result_page_.row(local) : local;
                     if (r < 0 || size_t(r) >= board.rows().size()) return V::string({});
-                    if (points_phase_ >= 2) return V::string(point_text(' ', total_of(ranking(false)[size_t(r)])));
+                    if (points_phase_ >= 2) return V::string(point_text(' ', total_of(ranking(points_phase_ == 3)[size_t(r)])));
                     return V::string(point_text('+', menus_->points_for_place(r)));
                 }
                 if (points_phase_ >= 2 && i >= 0 && size_t(i) < board.rows().size()) {
@@ -9565,7 +9565,7 @@ private:
     void turn_result_page(int direction) {
         if (!large_field() || result_exit_ || !result_page_.turn(direction)) return;
         race_->board().touch();
-        if (result_) race::refresh_result_page(*result_, result_page_);
+        if (result_) race::refresh_result_page(*result_, result_page_, points_phase_ > 0);
     }
     race::ResultPage result_page_;
 

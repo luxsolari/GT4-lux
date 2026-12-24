@@ -42,13 +42,18 @@ void prepare_result_pages(StrobeMovie& movie, bool numbered) {
     }
 }
 
-void refresh_result_page(StrobePlayer& player, const ResultPage& page) {
+void refresh_result_page(StrobePlayer& player, const ResultPage& page, bool points) {
     using V = StrobePlayer::Value;
     for (int slot = 0; slot < ResultPage::kRows; ++slot) {
         const std::string path = "R" + std::to_string(slot + 1);
         const int row = page.row(slot);
         player.set(path, "_visible", V::boolean(row >= 0));
-        if (row >= 0) player.set(path + ".BAR.RANK.NUMBER", "text", V::string(std::to_string(row + 1)));
+        if (row >= 0) {
+            player.set(path + ".BAR.RANK.NUMBER", "text", V::string(std::to_string(row + 1)));
+            // The movie updates names/times each frame, but caches POINT when entering the stage.
+            // Refresh that field as well when the viewport changes, retaining its own animations.
+            if (points) player.set(path + ".BAR.TIME.POINT", "text", player.call("", "getPoint", {V::string(path)}));
+        }
     }
 }
 
