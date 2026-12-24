@@ -290,7 +290,12 @@ what a computer's devices need: which device drives; the race controls, Modern (
 original (the race reads the menu buttons, each doing what it does on the console's pad in a new game; the race controls
 show which inputs drive what, and changing one makes Custom from it plus the change, asking first when that replaces a kept
 Custom set) or
-your own bindings (Custom, once there are any); the steering's dead zone and response; the rumble, Off (the game's own
+your own bindings (Custom, once there are any); the steering's dead zone and response; *Mouse steering* (computers: the
+arrow's place across the window steers like a wheel, its middle straight ahead, and with the pedals the left button
+accelerates and the right one brakes; it adds to the controls in use, and its width is how much of the window the mouse
+crosses from lock to lock; while you drive the arrow stays in view and in the window, and a pause lets it go; the PIT STOP menu is then chosen with
+the controller, the keyboard or a finger, not the mouse); the
+rumble, Off (the game's own
 vibration option), Modern (Automatic is Modern too: hits, rough ground, kerbs, slides, on both motors) or Gran
 Turismo 4 original (the console's one level on the large motor, as the game sends it); *Steering (the game's own
 options)*: active steering, the GT FORCE and Driving Force steering type (Amateur to Simulation), the Driving Force
@@ -310,6 +315,8 @@ page (a backup first, in the save folder's `backups/`). The rest is kept in `con
 ```
 [player1]
 race = modern            ; modern | original
+mouse_steering = off     ; off | steer | pedals (computers)
+mouse_steering_width = 0.50 ; the part of the window's width from lock to lock, 0.1 .. 1
 rumble = auto            ; auto (Modern) | modern | original
 [wheel]
 kind = driving_force_pro ; driving_force_pro (900 degrees) | driving_force (200 degrees)
@@ -502,9 +509,13 @@ why one is not in the game, and what of its file this game does otherwise.
   one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance and Rally the disc's first race of the hall run
   over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
   elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
-  entry fee, as for the game's own events. `prize_cars`: the first car is the event's prize, given on the map's present
-  page once the event is won, as the game's own events' cars are (this game has no roulette of prize cars). It may be a
-  mod car of another mod, one sold at no dealer (`[dealer] for_sale = no`) too: a car pack and an event pack together.
+  entry fee, as for the game's own events. `prize_cars`: one to four cars, each `label` or `label:paint`
+  (without a paint, a random one), given on the map's present page. One car is given as the game's own events' cars are:
+  on every win of a championship, once for single races. Two to four go to Gran Turismo 3's roulette, which this game's
+  own events don't have: it stops on one of them, the car you get, on every win of the championship or of an event of one
+  race (a car named twice comes up twice as often). With Spec II's prize car randomizer on there is no roulette: that draw
+  gives the car, from all of the game's, as for its own events. Single races of more than one race give one car, the first. They may be
+  mod cars of another mod, ones sold at no dealer (`[dealer] for_sale = no`) too: a car pack and an event pack together.
 - **`[entry]`**: `license` (this game has no R license: R asks for the S license), `drivetrain`, `aspiration`, `cars`
   (`stock` is production cars, `race` race cars; this game has no rule for tuned cars) and `allowed`. This game's own
   limits, which the event's page checks as it checks the game's events: `tires` (`any`, `standard`, `sports` for standard
@@ -540,7 +551,7 @@ results and prize cars given are saved with the game, in a file beside the save 
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
 race's room for opponents (none, or at most five). An event's page has its title, description, banner and ticket (any PNG,
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
-power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car and its color), its opponents and
+power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
 the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is
 made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
@@ -753,7 +764,10 @@ logo = images/voltra_logo.png       ; the dealer page's logo, 378 x 135 (also it
 ```
 
 A maker the game has already is not a new one: its cars name it in `[car] maker`. The dealer page's moving picture at its top
-is left empty. A file with `type = electric` is not loaded: the game has no drive without an engine (its motors,
+is left empty unless the mod has one, `files/piece/tuner_screen/<key>.strb`, in the disc's format. Spec II's dealer page
+fades between still pictures instead: `files/piece/tuner_screen/img/<key>_0.img`, `<key>_1.img` and so on without a gap,
+each a 960 x 450 picture in the format of Spec II's own; one alone stays on the page. They are counted when Gran Turismo
+mode starts and again when a mod is installed or switched on or off. A mod may have both. A file with `type = electric` is not loaded: the game has no drive without an engine (its motors,
 the Priuses', the Insight's and the DN-X's, each work beside one; a car made from one of them keeps it), and a drive of
 ours would behave as no car of the game does; one gear and a curve of your own come closest.
 
