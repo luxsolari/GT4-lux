@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-23 — Compare the custom branch with current upstream master
+
+- Fetched `origin/master` without merging or updating submodules; it advanced from `e260d7c8` to `367b8fb5`.
+- Verified with `git rev-list --left-right --count HEAD...origin/master`: `32car-ui` at `f7f66629` has 15 unique commits; upstream has 29 unique commits (including merges). Merge base is still v0.3.0 `a4b5c70e`.
+- Upstream-only changes span 54 files, including pit-stop replays, HUD/fade/render fixes and thermal pacing. Engine pins differ: ours `cf948df1`, upstream `31db4682`.
+- Open: integration of current upstream and subsequent build/test verification. No integration performed: the request was a branch comparison. Relevant paths: `engine/gt3r`, `src/gt4r/app/screen_race.cpp`, `src/gt4r/app/race_world.*`, `src/gt4r/app/race_hud.cpp`.
+
 ## 2026-12-23 — Native finish results with paging and no timeout
 
 - User playtest confirmed integrated race menus; requested replacing the separate immediate finish viewer with native GT4 results, retaining explicit dismissal rather than automatic transition after ~15 seconds.
