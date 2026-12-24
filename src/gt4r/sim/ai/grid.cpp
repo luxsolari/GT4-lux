@@ -37,7 +37,7 @@ int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu
         const int most = events.course_cars(request.course.empty() ? e.course : request.course);
         return most > 0 ? std::min(e.grid, most) : e.grid;
     }
-    if (request.sequence == "single_race" || request.sequence == "practice") return request.max_entry > 0 ? std::min(e.grid, request.max_entry) : e.grid;
+    if (request.sequence == "single_race" || request.sequence == "practice") return request.max_entry > 0 ? request.max_entry : e.grid;
     return e.grid;
 }
 
