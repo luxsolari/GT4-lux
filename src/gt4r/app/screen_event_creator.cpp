@@ -49,8 +49,8 @@ using gt3r::data::ModEventTune;
 using script::Value;
 
 constexpr const char* kModId = "my_events";
-constexpr int kMaxOpponents = 5;  // a race of this game races six cars, the player's included
-constexpr int kMaxGridPlaces = 6; // a championship's points: a place each
+constexpr int kMaxOpponents = 31;
+constexpr int kMaxGridPlaces = 32; // championship points may be supplied for every entrant
 constexpr size_t kMaxPool = 32;
 constexpr int kMaxLaps = 99;
 constexpr u32 kPrizeStep = 500;
@@ -263,7 +263,7 @@ private:
             }
         return menus_.get();
     }
-    // The opponents a course holds (MCourseData.GetMaxCarNum less the player's car), at most a race's five.
+    // Full circuits expand to 31 opponents; small course layouts keep their own capacity.
     int course_room(const std::string& course) {
         if (const auto it = rooms_.find(course); it != rooms_.end()) return it->second;
         int n = kMaxOpponents + 1;
@@ -274,7 +274,7 @@ private:
             } catch (const std::exception& e) {
                 LOG_WARN("Event creator: the course's field: %s", e.what());
             }
-        return rooms_[course] = std::clamp(n - 1, 1, kMaxOpponents);
+        return rooms_[course] = n >= 6 ? kMaxOpponents : std::clamp(n - 1, 0, kMaxOpponents);
     }
     int game_points(int place) {
         if (menu::Runtime* rt = menus()) return rt->points_for_place(place);
@@ -325,12 +325,14 @@ private:
     const std::vector<ModEventCar>& race_pool(const ModEventRace& r) const { return !ed_.championship && !r.opponents.empty() ? r.opponents : ed_.field; }
     int racing_you(const ModEventRace& r) {
         const int most = course_room(r.course);
-        const int n = r.cars >= 0 ? r.cars : std::min(int(race_pool(r).size()), kMaxOpponents);
+        const int n = r.cars >= 0 ? r.cars : 5; // unspecified event files retain the original six-car grid
         return std::clamp(n, 0, most);
     }
     // Whether a race draws opponents from an empty lineup (a race with none needs no cars).
     bool lacks_opponents() const {
-        return std::any_of(ed_.races.begin(), ed_.races.end(), [this](const ModEventRace& r) { return r.cars != 0 && race_pool(r).empty(); });
+        return std::any_of(ed_.races.begin(), ed_.races.end(), [this](const ModEventRace& r) {
+            return r.cars != 0 && r.opponent_cars == 0 && race_pool(r).empty();
+        });
     }
 
     // ---- Pages ---------------------------------------------------------------------------------------------------------
@@ -476,7 +478,10 @@ private:
         }
         r.choice("Skill", {"The hall's", "Easy", "Normal", "Hard"}, size_t(std::clamp(race.skill, -1, 2) + 1),
                  [&race, this](size_t i) { race.skill = int(i) - 1, dirty_ = true; });
-        if (!ed_.championship) {
+        r.choice("Opponents' cars", {"Listed pool", "Same class as player", "Same car as player"},
+                 size_t(std::clamp(race.opponent_cars, 0, 2)), [&race, this](size_t i) { race.opponent_cars = int(i), dirty_ = true; });
+        if (race.opponent_cars) r.info("Autofill", "Uses the car you enter with");
+        if (!ed_.championship && race.opponent_cars == 0) {
             r.choice("Opponents", {"The event's", "Its own cars"}, race.opponents.empty() ? 0 : 1, [&race, this](size_t i) {
                 if (i == 1 && race.opponents.empty()) race.opponents = ed_.field;
                 if (i == 0) race.opponents.clear();
@@ -497,8 +502,13 @@ private:
             r.choice("Tire wear", {"The hall's", "Off", "On"}, size_t(std::clamp(race.wear, -1, 1) + 1),
                      [&race, this](size_t i) { race.wear = int(i) - 1, dirty_ = true; });
         if (race.cars != 0) {
+            r.choice("Qualifying", {"Off", "On"}, race.qualifying ? 1 : 0,
+                     [&race, this](size_t i) { race.qualifying = i != 0, dirty_ = true; });
             r.choice("Grid", {"The game's", "As listed"}, race.grid == 1 ? 1 : 0, [&race, this](size_t i) { race.grid = int(i), dirty_ = true; });
-            r.choice("Your place", {"Last", "1st (pole)"}, race.place == 1 ? 1 : 0, [&race, this](size_t i) { race.place = int(i), dirty_ = true; });
+            PageRow& place = r.choice("Your place", {"Last", "1st (pole)", "Random"}, race.place < 0 ? 2 : race.place == 1 ? 1 : 0,
+                     [&race, this](size_t i) { race.place = i == 2 ? -1 : int(i), dirty_ = true; });
+            place.enabled = !race.qualifying;
+            if (race.qualifying) place.tag = "Set by qualifying";
         }
         r.heading("");
         put_back_row(r);
@@ -544,6 +554,7 @@ private:
         r.heading("");
         put_back_row(r);
     }
+
 
     void build_entry(PageRows& r, int race, int i) {
         std::vector<ModEventCar>& p = pool(race);
@@ -834,10 +845,17 @@ private:
             line(course_name(r.course), colors::kAccent);
             line("Room for " + count_of(size_t(course_room(r.course)), "opponent", "opponents") + " here.", colors::kDim);
             y += 6;
-            line(ed_.championship || r.opponents.empty() ? "It draws from the event's opponents:" : "It draws from its own cars:", colors::kDim);
-            for (const ModEventCar& c : race_pool(r)) {
-                if (y > 320) break;
-                line(entry_name(c));
+            if (r.opponent_cars) {
+                line(r.opponent_cars == 2 ? "Opponents use the car you enter this race with." :
+                     "Opponents match your entering car's road/racing kind and showroom performance.");
+                line("Racing you sets their number. Skill, start, tires and wear use this event's settings.", colors::kDim);
+                if (ed_.championship) line("The first round generates the lineup. Later rounds and resumed championships keep it.", colors::kDim);
+            } else {
+                line(ed_.championship || r.opponents.empty() ? "It draws from the event's opponents:" : "It draws from its own cars:", colors::kDim);
+                for (const ModEventCar& c : race_pool(r)) {
+                    if (y > 320) break;
+                    line(entry_name(c));
+                }
             }
         } else if (p.kind == Page::Pool) {
             line(std::to_string(pool(p.race).size()) + " of at most " + std::to_string(kMaxPool) + " cars.", colors::kDim);

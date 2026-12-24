@@ -59,7 +59,7 @@ PresenceText race_presence(const RacePresence& r) {
         }
     }
     t.state = state;
-    if (r.online) t.party_size = r.players, t.party_max = 6; // (six players at most: the pregrid's slots)
+    if (r.online) t.party_size = r.players, t.party_max = 16;
     return t;
 }
 

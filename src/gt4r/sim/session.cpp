@@ -268,7 +268,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             at.pos = point, at.heading = std::atan2(dir.x, dir.z);
             GroundHit h;
             if (ground_->at_place(at.pos, h)) at.pos.y = h.point.y;
-        } else if (gt4_rules_ && online_test_ && !road_->grid.empty()) {
+        } else if (gt4_rules_ && online_test_ && size_t(want) < road_->grid.size()) {
             // (the online public test's set-up, 0x210380: the road's place of the start place modulo its count, 0.5 m higher)
             at = road_->grid[size_t(want) % road_->grid.size()];
             at.pos.y = (F(at.pos.y) + F::raw(0x3F000000)).host();

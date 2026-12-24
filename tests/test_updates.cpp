@@ -170,7 +170,7 @@ TEST(updates_presence_text) {
     r = {};
     r.online = true, r.players = 3, r.course = "Fuji", r.cars = 3, r.place = 3, r.lap = 1, r.laps = 2, r.car = "A";
     t = net::race_presence(r);
-    CHECK(t.details == "Multi-LAN Race · Fuji" && t.state == "A · Lap 1/2 · 3rd of 3" && t.party_size == 3 && t.party_max == 6);
+    CHECK(t.details == "Multi-LAN Race · Fuji" && t.state == "A · Lap 1/2 · 3rd of 3" && t.party_size == 3 && t.party_max == 16);
     CHECK(net::race_presence({}).details == "Driving");
     r = {};
     r.car = "Ford Ka `01", r.course = "Tsukuba";

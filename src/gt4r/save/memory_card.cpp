@@ -1,4 +1,5 @@
 #include "gt4r/save/memory_card.h"
+#include "gt4r/save/expanded_series.h"
 
 #include "gt4r/save/codec.h"
 #include "gt4r/save/host_files.h"
@@ -299,6 +300,9 @@ Result GameSave::save(GameState& s) {
     if (!serial) serial = 1;
     if (const Result r = update_header(s, serial, true); r != Result::Ok) return r;
     Bytes payload = write_game(s, codes_), release = write_release(s, codes_, layout_);
+    // Write the new generation first. A failed primary save still has its previous companion.
+    if (s.suspended && s.series.entrants.size() > 6 &&
+        !write(expanded_series_file(s.garage_serial), encode_expanded_series(s))) return Result::DeviceError;
     if (!write(name_, scramble(release, 0, clock_word(), FileKind::GameData, coding_))) return Result::DeviceError;
     s.garage_serial = serial;
     s.saved_image = std::move(payload);
@@ -320,6 +324,10 @@ Result GameSave::load_instance(GameState& into) const {
     }
     const std::optional<Bytes> file_payload = unscramble(*file, 0);
     if (!file_payload || !read_release(*file_payload, into, codes_, layout_)) return Result::InvalidFile;
+    if (expanded_series_count(into)) {
+        const auto extra = read(expanded_series_file(into.garage_serial));
+        if (!extra || !decode_expanded_series(*extra, into)) return Result::InvalidFile;
+    }
     read_mod_records(into);
     return Result::Ok;
 }
@@ -355,6 +363,10 @@ Result GameSave::load_game(GameState& s, bool for_resume) {
     GameState loaded = s;
     std::vector<int> wanted;
     if (!read_release(*file_payload, loaded, codes_, layout_, &wanted)) return Result::InvalidFile;
+    if (expanded_series_count(loaded)) {
+        const auto extra = read(expanded_series_file(loaded.garage_serial));
+        if (!extra || !decode_expanded_series(*extra, loaded)) return Result::InvalidFile;
+    }
     u8* h = garage->data();
     decode_header(h, loaded.garage_key);
     // The game's garage file with neither serial the game data's (an older or newer game data of the same game): the game is

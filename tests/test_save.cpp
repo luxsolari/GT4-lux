@@ -8,6 +8,7 @@
 #include "gt4r/save/codec.h"
 #include "gt4r/save/game_data.h"
 #include "gt4r/save/memory_card.h"
+#include "gt4r/save/expanded_series.h"
 #include "gt4r/save/prologue_data.h"
 #include "gt4r/save/save_edit.h"
 
@@ -215,6 +216,56 @@ TEST(save_game_data_round_trip) {
 // back from their slots and the credits from the garage file's header. An older game data file of
 // the same game is loaded as the program loads it, taking the garage file's serial and credits;
 // a garage file of another save is refused.
+TEST(save_expanded_championship_generations) {
+    for (const char* product : {"BASCUS-97328", "BASCUS-97436"}) {
+        const auto dir = std::filesystem::temp_directory_path() / (std::string("gt4r-expanded-series-") + product);
+        std::filesystem::remove_all(dir);
+        save::GameSave card(dir.string(), made_up_codes(), {}, product);
+        menu::GameState s = a_game();
+        s.series = {"expanded_0200", 1, 2, {}};
+        for (int i = 0; i < 32; ++i) s.series.entrants.push_back({u64(i + 1), i, 100 - i});
+        s.suspend_series(true);
+        CHECK(card.save_new(s, "Expanded championship") == save::Result::Ok);
+        menu::GameState loaded;
+        CHECK(card.load(loaded) == save::Result::Ok);
+        CHECK(loaded.series.entrants.size() == 32 && loaded.series.label == s.series.label);
+        if (loaded.series.entrants.size() == 32)
+            for (size_t i = 0; i < 32; ++i) {
+                CHECK(loaded.series.entrants[i].code == s.series.entrants[i].code);
+                CHECK(loaded.series.entrants[i].paint == int(i));
+                CHECK(loaded.series.entrants[i].points == 100 - int(i));
+            }
+        // A new generation keeps late entrants and their updated points too.
+        s.series.entrants[31].points = 999;
+        CHECK(card.save(s) == save::Result::Ok);
+        menu::GameState instance;
+        CHECK(card.load_instance(instance) == save::Result::Ok && instance.series.entrants.size() == 32);
+        if (instance.series.entrants.size() == 32) CHECK(instance.series.entrants[31].points == 999);
+        // A companion from another generation or with changed legacy entrants cannot be applied.
+        menu::GameState base;
+        CHECK(save::read_game(save::write_game(s, made_up_codes()), base, made_up_codes()));
+        Bytes extra_bytes = save::encode_expanded_series(s);
+        menu::GameState wrong = base;
+        ++wrong.garage_serial;
+        CHECK(!save::decode_expanded_series(extra_bytes, wrong) && wrong.series.entrants.size() == 6);
+        wrong = base;
+        ++wrong.series.entrants[0].points;
+        CHECK(!save::decode_expanded_series(extra_bytes, wrong));
+        extra_bytes.pop_back();
+        CHECK(!save::decode_expanded_series(extra_bytes, base) && base.series.entrants.size() == 6);
+        const auto extra = std::filesystem::path(card.folder()) / save::expanded_series_file(instance.garage_serial);
+        std::filesystem::rename(extra, extra.string() + ".missing");
+        CHECK(card.load(loaded) == save::Result::InvalidFile); // no silent six-car fallback
+        std::filesystem::rename(extra.string() + ".missing", extra);
+        CHECK(card.load_for_resume(loaded) == save::Result::Ok && loaded.series.entrants.size() == 32);
+        // Retiring clears the extension requirement; an old companion cannot resurrect it.
+        s.suspend_series(false);
+        CHECK(card.save(s) == save::Result::Ok);
+        CHECK(card.load(loaded) == save::Result::Ok && !loaded.suspended && loaded.series.entrants.empty());
+        std::filesystem::remove_all(dir);
+    }
+}
+
 TEST(save_card_folder) {
     const std::string dir = (std::filesystem::temp_directory_path() / "gt4r-save-test-card").string();
     std::filesystem::remove_all(dir);

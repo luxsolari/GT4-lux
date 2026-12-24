@@ -13,6 +13,9 @@
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/game_progress.h"
 #include "gt4r/sim/ai/grid.h"
+#include "gt4r/race/opponent_class.h"
+#include "gt4r/race/field_size.h"
+#include "gt4r/sim/program.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -74,6 +77,70 @@ menu::RaceResult first_place(const std::string& race, menu::RaceResult::Kind kin
 } // namespace
 
 // The league a GT3 Revisited file names, as this game's halls.
+TEST(mod_event_player_relative_rules_roundtrip) {
+    const std::string text = "[event]\ntitle = Relative\n[field]\nopponents = ka_01\n"
+                             "[race1]\ncourse = tsukuba\ncars = 25\nopponent_cars = model\nplace = random\nqualifying = on\n"
+                             "[race2]\ncourse = tsukuba\ncars = 31\nopponent_cars = class\n";
+    const auto def = gt3r::data::parse_mod_event(text, "relative", nullptr);
+    CHECK(def && def->races.size() == 2);
+    if (!def || def->races.size() != 2) return;
+    CHECK(def->races[0].cars == 25 && def->races[0].opponent_cars == 2);
+    CHECK(def->races[0].place == -1 && def->races[0].qualifying);
+    CHECK(def->races[1].cars == 31 && def->races[1].opponent_cars == 1);
+    const auto back = gt3r::data::parse_mod_event(gt3r::data::format_mod_event(*def), "relative", nullptr);
+    CHECK(back && back->races[0].opponent_cars == 2 && back->races[1].opponent_cars == 1);
+    CHECK(back && back->races[0].place == -1 && back->races[0].qualifying && !back->races[1].qualifying);
+}
+
+TEST(event_start_position_qualifying_precedence) {
+    for (int count : {1, 6, 26, 32}) {
+        for (unsigned draw = 0; draw < 64; ++draw) {
+            CHECK(race::starting_place(-1, count, draw, false) >= 0);
+            CHECK(race::starting_place(-1, count, draw, false) < count);
+            CHECK(race::starting_place(-1, count, draw, true) == count - 1);
+            CHECK(race::starting_place(1, count, draw, true) == count - 1);
+            CHECK(race::starting_place(1, count, draw, false) == 0);
+        }
+    }
+}
+
+TEST(expanded_created_event_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC");
+    ModEventFlow m(*disc, "expanded",
+        "[event]\ntitle = Expanded\nleague = r/beginner/beginner\n"
+        "[field]\nopponents = ka_01, s500_63\n"
+        "[race1]\ncourse = tsukuba\ncars = 25\nopponent_cars = model\n"
+        "[race2]\ncourse = tsukuba\ncars = 31\nopponent_cars = class\n");
+    CHECK(m.f->gt_mode_with_a_car());
+    const auto n = menu::natives_of(*m.f->rt);
+    if (!n || !n->db().db) return;
+    auto& db = *n->db().db;
+    CHECK(!db.mod_events().series().empty());
+    if (db.mod_events().series().empty()) return;
+    const auto& series = db.mod_events().series().back();
+    CHECK(series.races.size() == 2);
+    if (series.races.size() != 2) return;
+    db::RaceEvents events(db, [](const std::string&) { return std::optional<Bytes>(); });
+    for (int k = 0; k < 2; ++k) {
+        const auto event = events.event(series.races[size_t(k)]);
+        CHECK(event && event->grid == (k == 0 ? 26 : 32));
+        menu::RaceRequest q;
+        q.race = series.races[size_t(k)], q.course = "tsukuba", q.car = "ka_01", q.sequence = "solo_event";
+        CHECK(sim::ai::grid_for(events, q, 123).size() == size_t(k == 0 ? 26 : 32));
+        const auto* rule = db.mod_events().rules(q.race);
+        CHECK(rule && rule->opponent_cars == (k == 0 ? 2 : 1));
+    }
+    const auto program = sim::Program::load(*disc);
+    CHECK((race::event_opponent_pool(db, program, "ka_01", 2) == std::vector<std::string>{"ka_01"}));
+    CHECK((race::event_opponent_pool(db, program, "ford_gt_05", 2) == std::vector<std::string>{"ford_gt_05"}));
+    const auto slow = race::event_opponent_pool(db, program, "ka_01", 1);
+    const auto fast = race::event_opponent_pool(db, program, "ford_gt_05", 1);
+    CHECK(!slow.empty() && !fast.empty() && slow != fast);
+    CHECK(std::find(slow.begin(), slow.end(), "ka_01") == slow.end());
+}
+
 TEST(mod_event_halls) {
     CHECK(db::mod_event_hall("r/beginner/beginner") == db::ModEventHall::Beginner);
     CHECK(db::mod_event_hall("r/amateur/amateur") == db::ModEventHall::Beginner);

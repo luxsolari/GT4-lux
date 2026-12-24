@@ -25,7 +25,8 @@
 
 namespace gt4r::net {
 
-constexpr int kMaxLobbyPlayers = 6; // (the pregrid page's slots; the grid's places)
+constexpr int kMaxLobbyPlayers = gt3r::net::kMaxPlayers; // 16 human connections
+constexpr int kMaxLobbyCars = gt3r::net::kMaxRaceCars; // 32 players + CPU cars
 constexpr int kTireKinds = 13;         // the tire kinds 0 .. 12 (sim::tire_kind; the words Tire_00 .. Tire_12)
 constexpr u16 kAllTires = (1u << kTireKinds) - 1;
 
@@ -75,6 +76,7 @@ struct Member {
     RaceRules rules;
     LobbyLimits limits;
     bool cpu_cars = false; // its game knows the host's CPU cars (none of an older one)
+    bool expanded_field = false; // understands fields larger than the original six
     bool operator==(const Member& o) const;
 };
 // A block of at most 1 KB; nullopt for another version's or a malformed one.
@@ -82,7 +84,7 @@ Bytes encode_member(const Member& m, bool host);
 std::optional<Member> decode_member(ByteSpan data);
 
 // A CPU car of the host's, on a place of the grid no player has.
-constexpr int kMaxCpuCars = kMaxLobbyPlayers - 1;
+constexpr int kMaxCpuCars = kMaxLobbyCars - 1;
 struct CpuCar {
     CarChoice choice;               // a car as sold, with its digest
     u8 skill = 0;                   // net/cpu_skill.h, for the pages

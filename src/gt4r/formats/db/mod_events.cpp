@@ -20,7 +20,7 @@ namespace gt4r::db {
 namespace {
 
 constexpr u32 kCourseTable = 0x22, kEnemyTable = 0x26;
-constexpr size_t kMaxGrid = 6;       // the save keeps six drivers for a championship (docs/formats/save.md)
+constexpr size_t kMaxGrid = 32;
 constexpr size_t kMaxSeriesStem = 26; // `suspended_racecode` is 0x20 bytes (`<stem>_CCRR\0` <= 32)
 
 void put16(Bytes& b, size_t o, u32 v) {
@@ -430,7 +430,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             put32(row, 0x08, allow_id), put32(row, 0x0C, allow_id == 0xFFFFFFFFu ? 0xFFFFFFFFu : 0);
             for (size_t k = 0; k < 6; ++k) put16(row, 0x20 + 2 * k, std::min<u32>(def->prizes[k] / 100, 0xFFFF));
             put16(row, 0x2C, s.championship ? std::min<u32>(def->bonus / 100, 0x7FFF) : 0);
-            row[0x3E] = u8(std::min<size_t>(kMaxGrid, r.cars >= 0 ? size_t(r.cars) + 1 : kMaxGrid)); // (cars = 0: the player alone)
+            row[0x3E] = u8(std::min<size_t>(kMaxGrid, r.cars >= 0 ? size_t(r.cars) + 1 : 6)); // unspecified files retain six
             row[0x43] = u8(std::clamp(r.laps, 1, 99));
             row[0x45] = u8(gt4_license(def->license));
             row[0x46] = u8(gt4_drivetrain(def->drivetrain));
@@ -501,7 +501,7 @@ ModEvents ModEvents::build(SpecDb& db, std::string_view list) {
             out.rows_.emplace_back(race_id, row);
             out.labels_.emplace_back(code, race_id);
             if (!pool.empty()) out.pools_[race_id] = pool;
-            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, r.place == 1 ? 1 : 0};
+            out.rules_[code] = ModRaceRules{std::clamp(r.start, -1, 1), r.grid ? 1 : 0, std::clamp(r.place, -1, 1), r.opponent_cars, r.qualifying};
         };
         char code[96];
         const size_t count = std::min<size_t>(built.size(), 99);

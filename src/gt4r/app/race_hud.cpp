@@ -1015,7 +1015,7 @@ void RaceHud::Impl::draw_map(const HudState& s) {
     };
     const Picture& target = picture("point_target");
     const Picture& rival = picture("point_rival");
-    const bool lettered = s.letters.size() == s.cars.size() && !s.letters.empty(); // (the network races': carptr_0 .. carptr_5)
+    const bool lettered = s.letters.size() == s.cars.size() && !s.letters.empty() && s.cars.size() <= 6;
     auto letter = [&](size_t i) -> const Picture& { return picture("carptr_" + std::to_string(std::clamp(s.letters[i], 0, 5))); };
     if (!s.cars.empty() && !lettered) marker(target, s.cars[0], 0x80000000u, s.opacity); // the player's, black, under the map
     SDL_SetTextureColorMod(map_texture, 255, 255, 255);

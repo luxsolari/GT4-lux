@@ -166,7 +166,7 @@ s32 championship_points(Database& d, int place, const std::string& race) {
 
 s32 Runtime::points_for_place(int place) {
     const std::shared_ptr<GameNatives> n = natives_of(*this);
-    return n ? championship_points(n->db(), place) : 0;
+    return n ? championship_points(n->db(), place, game().series.label.empty() ? game().race.race : game().series.label) : 0;
 }
 
 // A distance driven added to a car's condition as the race's step does (0x35DE20, 0x35DD00):
@@ -270,7 +270,7 @@ void record_championship_field(Runtime& rt, const std::vector<FieldEntry>& cars)
     GameState& s = rt.game();
     if (!n || s.series.label.empty() || !s.series.entrants.empty()) return;
     Database& d = n->db();
-    for (size_t k = 0; k < cars.size() && k < 6; ++k) {
+    for (size_t k = 0; k < cars.size() && k < 32; ++k) {
         // (an opponent by its ENEMY_CARS row, the player and a car drawn from no row by the car)
         const u64 enemy = k > 0 && !cars[k].enemy.empty() ? d.code(kEnemyTable, cars[k].enemy) : ~u64(0);
         s.series.entrants.push_back({enemy != ~u64(0) ? enemy : d.code(kCarTable, cars[k].car), s32(cars[k].paint), 0});
@@ -314,6 +314,7 @@ bool resumed_championship_field(Runtime& rt, RaceRequest& q) {
     }
     if (out.entries.size() < 2) return false;
     out.overwrite_enemy_num = s32(out.entries.size() - 1);
+    out.max_entry = int(out.entries.size()), out.field_size = out.max_entry;
     q = std::move(out);
     return true;
 }
@@ -565,7 +566,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             }
             day.b1 = u8(p), day.word = best_lap;
             fill_rows(false);
-            work.set("playerGridNumber", s32(p));
+            work.set("playerGridNumber", s32(place));
         }
         if (race == "family") day.type = 8, day.b3 = 2, day.code = d.code(kCourseTable, r.course.empty() ? s.race.course : r.course);
         else day.type = 3, day.code = race_code;
@@ -622,7 +623,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             if (!last && recorded) unit_result(w, 2, u32(p)); // (driven or watched: only the score is the driver's)
             day.b1 = u8(p), day.word = best_lap;
             fill_rows(false);
-            work.set("playerGridNumber", s32(p));
+            work.set("playerGridNumber", s32(place));
             // 0x11A168: each row (finishing order) the place's points (+0x37C + 4 i, getWeight: the Pts column) and the
             // entrant's points so far (+0x364 + 4 i, getPower: Total).
             for (size_t i = 0; i < work.rows.size() && i < r.order.size(); ++i) {
@@ -640,7 +641,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
             const s32 mine = s.series.entrants[0].points;
             bool won = true;
             int rank = 0;
-            for (size_t k = 1; k < 6; ++k) {
+            for (size_t k = 1; k < std::max<size_t>(6, s.series.entrants.size()); ++k) {
                 const s32 other = k < s.series.entrants.size() ? s.series.entrants[k].points : 0;
                 if (other >= mine) won = false, ++rank;
             }

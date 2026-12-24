@@ -38,7 +38,10 @@ void OnlineRaceUi::draw_race(Ui& ui, const net::NetRace& net, const std::vector<
         c.name = s.player;
         c.ours = s.ours, c.retired = s.retired, c.finished = s.finished, c.ghost = s.ghost;
         // (with the map's letter: the car's entry)
-        if (s.car < net.seats().size()) c.letter = char('A' + std::min<size_t>(net.seats()[s.car], 25));
+        if (s.car < net.seats().size()) {
+            if (net.seats().size() > 6) c.name = "#" + std::to_string(net.seats()[s.car] + 1) + " " + c.name;
+            else c.letter = char('A' + net.seats()[s.car]);
+        }
         if (s.ghost && std::string(s.ghost_reason).rfind("round trip", 0) == 0) c.note = "slow link";
         cars.push_back(std::move(c));
     }

@@ -145,6 +145,34 @@ Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II 
 
 ## Controls
 
+### Expanded race fields in this fork
+
+**Settings → Views & replays → Default field size** selects the total cars (1–32) for the next ordinary
+Arcade, Gran Turismo event, championship or practice race. “Event's original field” retains its normal count.
+Full six-car circuits can expand to 32; single-car and two-car layouts retain their own capacity.
+Custom race grids and an already-kept championship retain their chosen entrants. Created events use
+their own opponent count.
+
+The Event Creator's **Racing you** is the active opponent count, up to 31. The opponent list is a pool,
+not a count: a pool of 25 cars with “Racing you: 5” still races five opponents.
+**Opponents' cars** can use that listed pool, **Same car as player**, or **Same class as player**.
+The latter two generate entrants when the race is launched from the entering player's car, using the selected
+count and the event's skill/start/tire/wear settings. Same class shares Custom race's stock showroom-performance
+matching and road/racing category. A championship keeps its first generated lineup for later rounds and resume.
+
+Each created race can enable **Qualifying**, including single-race events. **Your place** offers Last, Pole
+and Random; it is disabled while qualifying is enabled. Qualifying uses a neutral initial grid and its lap
+times determine the race grid. Exit from the qualifying run returns to the race menu. The ordinary
+Arcade/GT pre-race action row also offers the native **Qualifying** timing-board button, so the event
+need not be a championship. It uses the normal controller focus and mouse/tap activation.
+Custom race likewise offers Random after the numbered starting positions, and shows “By qualifying” when
+qualifying overrides that choice.
+
+Extended championship saves retain all entrants, paints and points in generation-specific `series-*.gt4r`
+companion files inside the save folder. Copy the whole folder when moving these saves; this fork refuses
+an extended championship whose required companion is missing or mismatched. Stock six-entry saves still load.
+Suspended races support all 32 entries.
+
 In the menus a pad works as the console's (the Gran Turismo layout of a DualShock 2: Cross and
 Circle confirm, Triangle and Square go back). In races, unless you change it:
 
@@ -431,8 +459,10 @@ why one is not in the game, and what of its file this game does otherwise.
   found, the base race's opponents race.
 - **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `time_limit` (minutes, up to 1440: the
   race runs until the time is over, then ends as the leader next crosses the line, and its laps are not used; as the
-  game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws, 0 to 5: `0` races
-  you alone; the grid is six at most, as the game's save keeps six drivers), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
+  game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws, 0 to 31: `0` races
+  you alone; omitted retains five opponents), `opponent_cars` (`listed`, `model`, `class`: the supplied pool, the entering player's car,
+  or its stock performance class), `qualifying = on` (Free Qualify before this race), `place = random`
+  (draw a starting position when qualifying is off), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
   Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
   courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
@@ -766,7 +796,7 @@ stop on a pause, a replay, the menus and the end of a run.
 
 ## Racing others (Online battle)
 
-*Online battle* on the home screen, or Arcade's *Multi-LAN Race*, opens the online lobby: up to six copies of the game
+*Online battle* on the home screen, or Arcade's *Multi-LAN Race*, opens the online lobby: up to sixteen copies of the game
 race each other, each player with their own car. Every copy needs a disc of the same region: the US and Korean releases
 race each other, and the European, Japanese, Simplified Chinese and Traditional Chinese releases each race only their own
 (their cars handle differently), and so do the US online public test and Spec II. Another modified copy, or a release the game has not been tested with, meets only the same files.
@@ -783,9 +813,11 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
 3. *Car rules* opens a page with what may race: mod cars, tuned garage cars, changed settings, any car or each player's
    favorites (the game's own list, from Arcade's car pages; garage cars always), a type, a drivetrain, an aspiration and a power limit. *Allowed tires* opens the list of
    tire kinds. The host changes them; everyone sees them and how many of their own cars are allowed.
-4. *Manage CPU cars* adds cars the computer drives: players and CPU cars together fill up to six places, fewer on a course that
+4. *Manage CPU cars* adds cars the computer drives: players and CPU cars together fill up to 32 places, fewer on a course that
    holds fewer. Each has its car, color and skill (Beginner, Professional or Extreme, as the game's own events), and the
    players start at the place you choose. Left and Right on the row add or remove one. The host's game runs them.
+   Fields over six require every participant to advertise this fork's expanded-field capability. The human
+   connection limit is sixteen; CPUs fill the remaining places. Numeric car IDs replace the six map letters on expanded fields.
 5. Your car: Cross on *Change car* opens the cars, your garage's first, with a picture, figures and a filter for those the
    rules allow; Left and Right step through them. Then its color, its tires, *Car setup* (its settings, for online races
    only: your garage car is not changed), the transmission and the aids. Tires and settings are kept for each car. A car the

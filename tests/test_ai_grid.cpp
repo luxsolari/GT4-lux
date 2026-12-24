@@ -9,6 +9,7 @@
 #include "gt4r/sim/ai/grid.h"
 #include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/program.h"
+#include "gt4r/sim/session.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -24,6 +25,42 @@ Disc* gt4_disc() {
 }
 
 } // namespace
+
+TEST(expanded_ordinary_grids_disc) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    for (const auto& disc : test::discs()) {
+        if (disc->info().game != Game::GT4) continue;
+        auto db = sim::ai::open_specdb(*disc);
+        const db::RaceEvents events(db, [&disc](const std::string& path) -> std::optional<Bytes> {
+            const auto* e = disc->volume().find(path);
+            return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
+        });
+        menu::RaceRequest q;
+        q.car = "ka_01", q.course = "tsukuba", q.field_size = 32;
+        for (const char* sequence : {"single_race", "solo_event", "championship", "practice"}) {
+            q.sequence = sequence, q.race = "am_sunday_0001";
+            CHECK(sim::ai::grid_for(events, q, 123).size() == 32);
+        }
+        q.sequence = "single_race", q.race = "sample_entry_6";
+        q.entries.assign(6, "ka_01"), q.overwrite_enemy_num = 5;
+        CHECK(sim::ai::grid_for(events, q, 123).size() == 32);
+        q.field_size = 1;
+        CHECK(sim::ai::grid_for(events, q, 123).size() == 1);
+        q.field_size = 0;
+        CHECK(sim::ai::grid_for(events, q, 123).size() == 6);
+        // Expanded standing starts must not wrap back onto the original six slots on Spec II.
+        const std::vector<std::string> cars(32, "ka_01");
+        auto session = sim::Session::open(*disc, "new_fisco_gt", cars);
+        CHECK(session && session->cars().size() == 32);
+        if (session)
+            for (size_t i = 0; i < session->cars().size(); ++i)
+                for (size_t j = i + 1; j < session->cars().size(); ++j) {
+                    const auto& a = session->cars()[i].position;
+                    const auto& b = session->cars()[j].position;
+                    CHECK((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) > 1);
+                }
+    }
+}
 
 TEST(ai_race_random_steps) {
     // From its start word: 17 x + 0x11 each step, the value x ^ (x turned by 16 bits), as a number in [0, 1).

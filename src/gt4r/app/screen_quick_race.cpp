@@ -54,6 +54,7 @@
 #include "gt4r/menu/save_editor.h"
 #include "gt4r/race/drive_camera.h"
 #include "gt4r/race/time_of_day.h"
+#include "gt4r/race/opponent_class.h"
 #include "gt4r/save/host_files.h"
 #include "gt4r/script/vm.h"
 #include "gt4r/sim/equipment.h"
@@ -279,9 +280,13 @@ struct CustomRace {
     }
     // Each entry's start place by its number (0 the player's): the player's place, the opponents in the others in `ranked`
     // order (opponent indices, the first nearest the front; empty: as listed).
-    std::vector<int> grid_slots(const std::vector<int>& ranked = {}) const {
+    std::vector<int> grid_slots(const std::vector<int>& ranked = {}, bool draw_place = false) const {
         const int n = int(opponents.size()) + 1;
-        const int mine = place < 0 ? n - 1 : std::min(place, n - 1);
+        int mine = qualifying || place < 0 ? n - 1 : std::min(place, n - 1);
+        if (!qualifying && place == -2 && draw_place) {
+            std::mt19937 random(std::random_device{}());
+            mine = std::uniform_int_distribution<int>(0, n - 1)(random);
+        }
         std::vector<int> out(size_t(n), 0);
         out[0] = mine;
         for (int r = 0; r < n - 1; ++r) {
@@ -856,7 +861,10 @@ private:
         case CRow::Tires: return std::string(tire_name(custom_.tire)) + (custom_.wear ? std::string(", wear ") + kWearNames[std::clamp(custom_.wear, 0, 2)] : std::string());
         case CRow::Qualifying: return field_size(custom_.course) <= 1 ? std::string("Off (one car)") : custom_.qualifying ? "On" : "Off";
         case CRow::Opponents: return field_size(custom_.course) <= 1 ? std::string("None on this course") : std::to_string(custom_.opponents.size());
-        case CRow::Place: return place_name((custom_.place < 0 ? cars - 1 : std::min(custom_.place, cars - 1)) + 1) + " of " + std::to_string(cars);
+        case CRow::Place:
+            if (custom_.qualifying) return "By qualifying";
+            if (custom_.place == -2) return "Random";
+            return place_name((custom_.place < 0 ? cars - 1 : std::min(custom_.place, cars - 1)) + 1) + " of " + std::to_string(cars);
         case CRow::SkillAll: return custom_.opponents.empty() ? std::string("-") : skills_same() ? std::string(kSkills[custom_.skill(0)].name) : std::string("Mixed");
         case CRow::Fill: return fill_level_ > 0 ? "+" + std::to_string(fill_level_) : std::to_string(fill_level_);
         default: return {};
@@ -933,9 +941,10 @@ private:
             break;
         }
         case CRow::Place: {
-            const int mine = custom_.place < 0 ? cars - 1 : std::min(custom_.place, cars - 1);
-            const int now = std::clamp(mine + d, 0, cars - 1);
-            custom_.place = now == cars - 1 ? -1 : now;
+            if (custom_.qualifying) return;
+            const int mine = custom_.place == -2 ? cars : custom_.place < 0 ? cars - 1 : std::min(custom_.place, cars - 1);
+            const int now = std::clamp(mine + d, 0, cars);
+            custom_.place = now == cars ? -2 : now == cars - 1 ? -1 : now;
             break;
         }
         case CRow::SkillAll: {
@@ -1088,7 +1097,8 @@ private:
             const std::string label = custom_label(r.kind);
             if (!label.empty()) ui.text(b.x + 6, b.y + (b.h - 1 - Ui::kChar) / 2, label, f ? colors::kAccent : colors::kText);
             const float vx = label.empty() ? b.x + 2 : b.x + (r.r.x >= kRightX ? 130 : 92);
-            const bool steps = !(r.kind == CRow::Opponents && field <= 1) && r.kind != CRow::Tires; // (Tires: a page of its own)
+            const bool steps = !(r.kind == CRow::Opponents && field <= 1) && r.kind != CRow::Tires &&
+                               !(r.kind == CRow::Place && custom_.qualifying);
             value_arrows(ui, {vx, b.y + 1, b.right() - vx - 2, b.h - 3}, custom_value(r.kind), f, int(i), steps);
         }
         if (const float content = lineup_content(); content > kGridBottom - top)
@@ -1224,6 +1234,7 @@ private:
             q.assist_asm = g.option_int("assist_asm", 0), q.assist_tcs = g.option_int("assist_tcs", 0);
             const int n = std::min(int(custom_.opponents.size()), field_size(custom_.course) - 1);
             q.max_entry = n + 1, q.overwrite_enemy_num = 0;
+            q.field_size = -1; // this custom grid is explicit, not the ordinary-race default
             script::Vm& vm = rt->vm();
             const Value game = vm.lookup("main::game");
             const Value shift = vm.lookup("main::menu::MCarData::ShiftCarCode");
@@ -1245,7 +1256,7 @@ private:
             s.course = q.course, s.car = q.car, s.paint = q.paint, s.cars = n + 1, s.laps = q.laps;
             s.menus = rt.get(), s.sequence = "single_race";
             custom_.place = std::min(custom_.place, n);
-            s.grid_slots = custom_.grid_slots(ranked_opponents(n));
+            s.grid_slots = custom_.grid_slots(ranked_opponents(n), true);
             s.quick_race = true;
             s.boost = std::clamp(custom_.catch_up, 0, 2);
             s.qualifying = custom_.qualifying && n > 0;
@@ -1290,20 +1301,9 @@ private:
     // The cars of the player's car's class, the nearest in evaluation first: its kind (road or race car), an evaluation within
     // 0.02 of its own (a Ka's 0.36, a race car's 0.75), at least the 12 nearest.
     std::vector<std::string> class_pool(const PickedCar& me) {
-        const float e0 = evaluation(me.label);
-        if (e0 <= 0.05f) return {};
-        const bool kind = race_tires(me.label);
-        std::vector<std::pair<float, std::string>> near;
-        for (const CarCatalog::Car& c : cars_->cars()) {
-            if (c.label == me.label || race_tires(c.label) != kind) continue;
-            const float e = evaluation(c.label);
-            if (e > 0.05f) near.push_back({std::abs(e - e0), c.label});
-        }
-        std::stable_sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-        std::vector<std::string> out;
-        for (const auto& [d, label] : near)
-            if (d <= 0.02f || out.size() < 12) out.push_back(label);
-        return out;
+        std::vector<race::RatedOpponent> candidates;
+        for (const auto& c : cars_->cars()) candidates.push_back({c.label, evaluation(c.label), race_tires(c.label)});
+        return race::opponent_class({me.label, evaluation(me.label), race_tires(me.label)}, candidates);
     }
     bool obeys_rule(const PickedCar& c) {
         if (custom_.opponent_cars == 2) return c.label == custom_.car.label;
@@ -1619,7 +1619,7 @@ private:
             else if (k == "page") page = v;
             else if (k == "start") script_start_ = true;
             else if (k == "course") custom_.course = v;
-            else if (k == "place") custom_.place = std::atoi(v.c_str()) - 1;
+            else if (k == "place") custom_.place = v == "random" ? -2 : std::atoi(v.c_str()) - 1;
             else if (k == "order") custom_.order = grid_order_of(v);
             else if (k == "catchup") custom_.catch_up = catch_up_of(v);
             else if (k == "tod") {

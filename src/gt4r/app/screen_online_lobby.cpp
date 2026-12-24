@@ -919,13 +919,13 @@ private:
         const db::Table* table = db ? db->table("COURSE") : nullptr;
         const std::optional<u32> id = labels ? labels->id(course) : std::nullopt;
         const ByteSpan row = table && id ? table->row(*id) : ByteSpan{};
-        return row.size() > 0x11 ? row[0x11] : 0;
+        return row.size() > 0x11 ? (row[0x11] >= 6 ? net::kMaxLobbyCars : row[0x11]) : 0;
     }
     // Room for CPU cars: six cars in all, fewer on a course that takes fewer, less the players.
     int cpu_limit() const {
         net::Lobby& l = net::lobby();
         const int most = grid_size(l.session().is_host() ? course_label() : l.host_member().course);
-        return std::clamp((most > 0 ? std::min(most, net::kMaxLobbyPlayers) : net::kMaxLobbyPlayers) - std::max(1, l.count()), 0, net::kMaxCpuCars);
+        return std::clamp((most > 0 ? std::min(most, net::kMaxLobbyCars) : net::kMaxLobbyCars) - std::max(1, l.count()), 0, net::kMaxCpuCars);
     }
     // Host: the lineup as the lobby sends it (as many CPU cars as fit).
     void push_cpu() {

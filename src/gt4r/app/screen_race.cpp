@@ -27,6 +27,7 @@
 #include "gt4r/app/menu_painter.h"
 #include "gt4r/app/game_options.h"
 #include "gt4r/app/options_tiles.h"
+#include "gt4r/app/qualifying_button.h"
 #include "gt4r/app/replay_picture.h"
 #include "gt4r/app/race_common.h"
 #include "gt4r/app/race_hud.h"
@@ -61,6 +62,10 @@
 #include "gt4r/race/race_fade.h"
 #include "gt4r/race/race_flow.h"
 #include "gt4r/race/result_pages.h"
+#include "gt4r/race/opponent_class.h"
+#include "gt4r/race/field_size.h"
+#include <random>
+#include "gt4r/race/car_spec.h"
 #include "gt4r/race/split_lists.h"
 #include "gt4r/race/rail_simulation.h"
 #include "gt4r/race/replay_script.h"
@@ -538,10 +543,32 @@ void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
         const std::optional<db::RaceEvent> event = db::find_event(events, q.race, region_of(app));
         const std::string& sequence = q.sequence.empty() ? setup.sequence : q.sequence;
         asked.sequence = sequence;
-        for (const size_t i : sim::ai::scripted_entries(q, event ? sim::ai::grid_places(events, *event, asked) : 0)) {
-            asked.entries.push_back(q.entries[i]);
-            paints.push_back(i < q.entry_paints.size() ? q.entry_paints[i] : -1);
-            rows.push_back(i < q.entry_enemies.size() ? q.entry_enemies[i] : std::string());
+        if (asked.field_size == 0 && !sdb->prologue() &&
+            (sequence == "single_race" || sequence == "solo_event" || sequence == "championship" || sequence == "practice") &&
+            !sdb->mod_events().rules(q.race)) {
+            asked.field_size = std::clamp(std::atoi(app.config().get("races", "field_size").value_or("0").c_str()), 0, 32);
+        }
+        menu::RaceRequest entrants = q;
+        const int places = event ? sim::ai::grid_places(events, *event, asked) : q.max_entry;
+        if (const auto* rules = sdb->mod_events().rules(q.race);
+            rules && rules->opponent_cars && app.disc() && !(sequence == "championship" && q.overwrite_enemy_num > 0)) {
+            const auto pool = race::event_opponent_pool(*sdb, sim::Program::load(*app.disc()), q.car, rules->opponent_cars);
+            if (pool.empty()) throw FormatError("No opponents match the entering car's class");
+            entrants.entries.assign(1, q.car), entrants.entry_paints.assign(1, q.paint), entrants.entry_enemies.clear();
+            for (int i = 1; i < places; ++i) {
+                const auto& label = pool[size_t(i - 1) % pool.size()];
+                const int colours = std::max(1, int(race::car_paints(*sdb, label).size()));
+                entrants.entries.push_back(label);
+                entrants.entry_paints.push_back((q.paint + i) % colours);
+            }
+            entrants.overwrite_enemy_num = places - 1;
+            LOG_INFO("Drive: event autofill from %s: %s, %d opponents", q.car.c_str(),
+                     rules->opponent_cars == 2 ? "same car" : "same class", places - 1);
+        }
+        for (const size_t i : sim::ai::scripted_entries(entrants, places)) {
+            asked.entries.push_back(entrants.entries[i]);
+            paints.push_back(i < entrants.entry_paints.size() ? entrants.entry_paints[i] : -1);
+            rows.push_back(i < entrants.entry_enemies.size() ? entrants.entry_enemies[i] : std::string());
         }
         // (grid_for reads the table as the scripts leave it: entry 0 the player's, the opponents from 1)
         if (!asked.entries.empty()) {
@@ -601,7 +628,7 @@ void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
                 setup.opponent_equipment.emplace_back();
             }
         }
-        if (!setup.opponents.empty()) setup.cars = int(setup.opponents.size()) + 1;
+        if (!grid.empty()) setup.cars = int(setup.opponents.size()) + 1;
         // (An arcade race of a car without an event's row: sample_entry_6, the original's, whatever its number of cars; it counts fuel.)
         const std::string race = q.race.empty() && (q.sequence == "single_race" || setup.sequence == "single_race") ? std::string("sample_entry_6") : q.race;
         if (const std::optional<db::RaceEvent> e = db::find_event(events, race, region_of(app))) setup.pace = sim::ai::pace_for(*e), setup.event_row = e->bytes;
@@ -5510,6 +5537,7 @@ public:
             menu::start_quick_work(*menus_, q); // (the sequence's work as its start fills it: the B-spec button and the rest)
             // An event's grid from its pool (`race=<label>`, no `opponents`).
             if (!setup_.race.empty() && setup_.opponents.empty() && setup_.cars > 1) draw_grid(app, setup_, q);
+            mod_event_grid(app, q);
             if (sequence_ == "single_race" && !setup_.event_row.empty()) apply_arcade_options(setup_);
             if (!setup_.race.empty() && setup_.event_row.empty()) // (a race of one car: its event's rules)
                 if (db::SpecDb* sdb = app.db())
@@ -5666,8 +5694,9 @@ public:
                     }
                 hud_->draw_map_on_screen(dst.x, dst.y, k, marks, opacity);
             };
-            if (chosen && chosen->qualifying) {
-                // Ours (a custom race's Qualifying): the Free Qualify at once (the pause's Exit ends it), then the race's menus.
+            const auto* event_rules = app.db() ? app.db()->mod_events().rules(setup_.race) : nullptr;
+            if ((chosen && chosen->qualifying) || (event_rules && event_rules->qualifying && setup_.cars > 1)) {
+                // Custom races and created events: Free Qualify first, Exit ends it, then the race's menus.
                 LOG_INFO("Drive: a Free Qualify first");
                 free_qualify(app);
             } else
@@ -5694,7 +5723,7 @@ public:
         setup_.paint = u32(std::max(0, v.paint));
         setup_.laps = v.menu_laps >= 0 ? v.menu_laps : v.laps;
         setup_.spec_ii = v.spec_ii;
-        setup_.cars = std::clamp(int(cp.snapshot.car_count), 1, 16);
+        setup_.cars = std::clamp(int(cp.snapshot.car_count), 1, 32);
         setup_.scripted = true;
         setup_.start = race::StartType::None;
         setup_.start_given = true;
@@ -5806,6 +5835,14 @@ public:
             if (courses_[i].label == setup_.course) course_sel_ = int(i);
         for (size_t i = 0; i < cars_.size(); ++i)
             if (!setup_.car.empty() && (cars_[i].label == setup_.car || cars_[i].model == setup_.car)) car_sel_ = int(i);
+        if (setup_.qualify) {
+            Setup original = setup_;
+            original.qualify = false;
+            apply_course_start(app, original, true);
+            apply_mod_start(app, original, original.race);
+            qualify_saved_ = {setup_.laps, original.start, original.start_seconds, original.start_given};
+            setup_.laps = 0;
+        }
         start(app);
         if (race_ && menus_) race_->set_ghost_option(menu::settings_of(menus_->game()).ghost);
         if (!race_ || !race_->install_suspension(cp))
@@ -6449,11 +6486,16 @@ public:
             // The race's menus over the scene.
             const float scale = float(Ui::kHeight) / 480.0f, x = (ui.width() - 640 * scale) / 2;
             const bool field_page = page_quick_field();
+            qualifying_button_.tidy(*menus_, qualifying_available());
             if (painter_) painter_->draw(*menus_, x, scale);
             if (const float cover = menus_->fade_cover(); cover > 0) ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
-            if (field_page) ui.footer("{L1}/{R1}: grid page  " + std::to_string(quick_first_ + 1) + "-" +
-                std::to_string(std::min(quick_first_ + 6, int(menu::quick_work(menus_->game()).rows.size()))) +
-                " / " + std::to_string(menu::quick_work(menus_->game()).rows.size()));
+            if (field_page) {
+                const auto count = int(menu::quick_work(menus_->game()).rows.size());
+                const std::string hint = Ui::expand_prompts("{L1}/{R1}  " + std::to_string(quick_first_ + 1) + "-" +
+                    std::to_string(std::min(quick_first_ + 6, count)) + " / " + std::to_string(count));
+                ui.fill_round(8, 8, Ui::text_width(hint) + 16, 20, 4, Color{0, 0, 0, 160});
+                ui.text(16, 13, hint, colors::kDim);
+            }
             last_frame_ns_ = 0; // (the race's frame times count the race's frames only)
             return;
         }
@@ -8088,7 +8130,7 @@ private:
         w.course_label = setup_.course;
         w.race_label = q.race;
         w.player_car = q.car;
-        w.set("Laps", setup_.laps);
+        w.set("Laps", setup_.qualify ? std::get<0>(qualify_saved_) : setup_.laps);
         menu::fill_player_car(*menus_, w, race_->entry(0).label);
         if (sequence_ == "championship") {
             // The series' session (0x119918): the races run, whether this is its last.
@@ -8468,6 +8510,7 @@ private:
     }
 
     void update_quick(App& app, const MenuInput& m, double dt) {
+        qualifying_button_.tidy(*menus_, qualifying_available());
         if (large_field() && !option_ && quick_grid_page()) {
             if (m.pressed(PadButton::L1) || m.pressed(PadButton::R1)) {
                 turn_quick_page(m.pressed(PadButton::R1) ? 1 : -1);
@@ -8592,7 +8635,9 @@ private:
             // The options, or the car's settings (the project `setting`), then the menus again.
             option_ = true, car_settings_ = command == "COMMAND_SETTINGS";
             menus_->start_project(command == "COMMAND_OPTION" ? "option" : "setting");
-        } else if (command == "COMMAND_FREE_QUALIFY" && sequence_ == "championship" && !setup_.qualify) {
+        } else if (command == "COMMAND_FREE_QUALIFY" && !setup_.qualify &&
+                   (sequence_ == "championship" || sequence_ == "single_race" || sequence_ == "solo_event")) {
+            apply_quick_tune();
             free_qualify(app);
         } else if (command == "COMMAND_NEXT_RACE" && next_race(app)) {
             // The series' or license's next race at once: its menus (0x119428, 0x10FCD0).
@@ -8685,7 +8730,9 @@ private:
     // driven in mode 0: no laps, no hold, the pause's Exit ends it), then every car's best lap sorts the grid (0x3EE808) unless
     // the player made no time, the race again behind the menus (mode 4) and the page filled again (0x119918).
     void free_qualify(App& app) {
+        if (menus_) menu::quick_work(menus_->game()).set("Laps", setup_.laps);
         qualify_saved_ = {setup_.laps, setup_.start, setup_.start_seconds, setup_.start_given};
+        setup_.grid_slots = race::grid_places(size_t(setup_.cars), 0); // position presets have no say in qualifying
         setup_.qualify = true, setup_.laps = 0, setup_.start = race::StartType::None, setup_.start_given = true;
         result_.reset(), result_tried_ = false, reported_ = false;
         hud_.reset(), race_.reset();
@@ -8790,7 +8837,10 @@ private:
             return false;
         }
         LOG_INFO("Drive: on to the next race, %s", q.race.c_str());
-        enter_quick(0);
+        const auto* rule = sequence_ == "championship" ? app.db()->mod_events().rules(championship_race()) : nullptr;
+        if (rule && rule->qualifying && setup_.cars > 1)
+            free_qualify(app);
+        else enter_quick(0);
         return true;
     }
 
@@ -8979,7 +9029,7 @@ private:
         if (!sdb || !menus_ || setup_.opponents.empty()) return;
         const std::string code = sequence_ == "championship" ? championship_race() : q.race;
         const db::ModRaceRules* m = sdb->mod_events().rules(code);
-        if (!m || (!m->grid && !m->place)) return;
+        if (!m || (!m->grid && !m->place && !m->qualifying)) return;
         const size_t n = setup_.opponents.size();
         std::vector<size_t> order(n);
         for (size_t i = 0; i < n; ++i) order[i] = i;
@@ -8998,8 +9048,12 @@ private:
                 LOG_WARN("Drive: the mod event's grid: %s", e.what());
             }
         setup_.grid_slots.assign(n + 1, 0);
-        setup_.grid_slots[0] = m->place ? 0 : int(n);
-        for (size_t k = 0; k < n; ++k) setup_.grid_slots[order[k] + 1] = int(k) + (m->place ? 1 : 0);
+        const int place = race::starting_place(m->place, int(n) + 1,
+            m->place < 0 && !m->qualifying ? std::random_device{}() : 0, m->qualifying);
+        setup_.grid_slots[0] = place;
+        for (size_t k = 0; k < n; ++k) setup_.grid_slots[order[k] + 1] = int(k) + (int(k) >= place ? 1 : 0);
+        LOG_INFO("Drive: event grid: player %d of %zu%s", place + 1, n + 1,
+                 m->qualifying ? " (position choice ignored for qualifying)" : m->place < 0 ? " (random)" : "");
     }
 
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its
@@ -9451,8 +9505,14 @@ private:
     int quick_first_ = 0;
     std::map<std::string, s32> quick_values_;
     std::weak_ptr<menu::LiveWidget> quick_page_;
+    QualifyingButton qualifying_button_;
 
     bool large_field() const { return race_ && race_->car_count() > 6 && !is_license(sequence_); }
+    bool qualifying_available() const {
+        return quick_ && !option_ && !online_ && menus_ && race_ && race_->car_count() > 1 && quick_grid_page() &&
+               (sequence_ == "single_race" || sequence_ == "solo_event" || sequence_ == "championship") &&
+               menu::quick_work(menus_->game()).get("IsSessionFinished") == 0;
+    }
     void turn_result_page(int direction) {
         if (!large_field() || result_exit_ || !result_page_.turn(direction)) return;
         race_->board().touch();

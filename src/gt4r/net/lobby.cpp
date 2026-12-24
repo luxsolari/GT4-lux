@@ -114,6 +114,7 @@ Bytes encode_member(const Member& m, bool host) {
     if (m.choice && !m.choice->livery.empty()) w.u8_('L'), w.str(m.choice->livery), w.u32_(m.choice->livery_size);
     // And a colour of a mod's it wears: u8 'K', u8 R, G, B (after the livery, which a reader that knows no colour keeps).
     if (m.choice && m.choice->colour) w.u8_('K'), w.u8_(u8(*m.choice->colour)), w.u8_(u8(*m.choice->colour >> 8)), w.u8_(u8(*m.choice->colour >> 16));
+    if (m.expanded_field) w.u8_('F');
     return w.data;
 }
 
@@ -173,7 +174,9 @@ std::optional<Member> decode_member(ByteSpan data) {
     if (next == 'K') {
         const u32 red = r.u8_(), green = r.u8_(), blue = r.u8_();
         if (m.choice) m.choice->colour = red | green << 8 | blue << 16;
+        next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
     }
+    if (next == 'F') m.expanded_field = true;
     if (!r.ok()) return std::nullopt;
     return m;
 }
@@ -203,7 +206,7 @@ Lobby& lobby() {
 
 void Lobby::begin(const std::string& account) {
     mine_ = Member{};
-    mine_.account = account, mine_.cpu_cars = true;
+    mine_.account = account, mine_.cpu_cars = true, mine_.expanded_field = true;
     members_.clear(), seen_.clear(), problems_.clear(), packages_.clear(), fetched_.clear(), cpu_.clear();
     next_round_ = 0;
     wanted_.reset(), race_.reset();
@@ -316,7 +319,8 @@ bool Lobby::stand_in(const CarChoice& c) const { return ask_downloads && !c.dono
 
 void Lobby::set_cpu(std::vector<CpuCar> cars, int place) {
     if (!host()) return;
-    if (cars.size() > size_t(kMaxCpuCars)) cars.resize(size_t(kMaxCpuCars));
+    const size_t room = size_t(std::max(0, kMaxLobbyCars - std::max(1, count())));
+    if (cars.size() > room) cars.resize(room);
     gt3r::net::Settings s = session_.settings();
     s.cpu.clear();
     for (size_t k = 0; k < cars.size(); ++k) {
@@ -385,6 +389,7 @@ void Lobby::poll() {
     if (!host() && heard(0) && mine_.sync > 0 && mine_.sync < round()) change([r = round()](Member& m) { m.sync = r; });
     fetch_packages();
     if (!host()) return;
+    if (count() + int(cpu_.size()) > kMaxLobbyCars) set_cpu(cpu_, cpu_place());
     // The host: no more players than the pages hold, none while the menus of this round are over.
     while (count() > kMaxLobbyPlayers) {
         const u8 id = session_.players().back().id;
@@ -610,6 +615,9 @@ std::string Lobby::car_problem(int index) {
 std::string Lobby::waiting_for() {
     if (!active()) return "the connection";
     if (count() < 2) return "another player";
+    if (count() + int(cpu_.size()) > 6)
+        for (int i = 0; i < count(); ++i)
+            if (!heard(i) || !member(i).expanded_field) return name(i) + ": a 32-car capable build is required";
     for (int i = 0; i < count(); ++i) {
         const Member& m = member(i);
         if (m.sequence < 8 || !m.choice || m.sync != round()) return name(i);

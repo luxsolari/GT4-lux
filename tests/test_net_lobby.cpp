@@ -479,6 +479,44 @@ TEST(net_lobby_cpu_cars) {
     CHECK(pump({&p.a, &p.b}, [&] { return a.too_old_for_cpu() == "Two"; }));
 }
 
+TEST(net_lobby_expanded_field) {
+    Pair p;
+    CHECK(p.ok);
+    if (!p.ok) return;
+    auto& a = p.a.lobby;
+    auto& b = p.b.lobby;
+    CHECK(a.member(1).expanded_field && b.member(0).expanded_field);
+    a.build_car = b.build_car = [](const net::CarChoice&, const std::string&) { return std::optional<sim::Equipment>(sim::Equipment{}); };
+    std::vector<net::CpuCar> cpu(31);
+    for (size_t i = 0; i < cpu.size(); ++i) {
+        cpu[i].choice = some_choice();
+        cpu[i].choice.paint = u8(i);
+    }
+    a.set_cpu(cpu, 31);
+    CHECK(a.cpu().size() == 30); // two humans + thirty CPUs
+    CHECK(pump({&p.a, &p.b}, [&] { return b.cpu().size() == 30 && b.cpu().back().known; }));
+    a.enter_sync(), b.enter_sync();
+    a.change([](net::Member& m) { m.choice = some_choice(), m.sequence = 8; });
+    b.change([](net::Member& m) { m.choice = some_choice(), m.sequence = 8, m.expanded_field = false; });
+    CHECK(pump({&p.a, &p.b}, [&] { return !a.member(1).expanded_field && a.member(1).sequence == 8; }));
+    CHECK(a.waiting_for().find("32-car") != std::string::npos);
+    b.change([](net::Member& m) { m.expanded_field = true; });
+    CHECK(pump({&p.a, &p.b}, [&] { return a.waiting_for().empty(); }));
+    a.want_race("tsukuba");
+    std::optional<net::OnlineRace> ra, rb;
+    CHECK(pump({&p.a, &p.b}, [&] {
+        if (!ra) ra = a.take_race();
+        if (!rb) rb = b.take_race();
+        return ra && rb;
+    }));
+    CHECK(ra && rb);
+    if (ra && rb) {
+        CHECK(ra->cars.size() == 32 && rb->cars.size() == 32);
+        for (size_t i = 0; i < ra->cars.size() && i < rb->cars.size(); ++i)
+            CHECK(ra->cars[i].id == rb->cars[i].id && ra->cars[i].paint == rb->cars[i].paint);
+    }
+}
+
 TEST(net_lobby_host_leaves) {
     Pair p;
     CHECK(p.ok);
@@ -516,11 +554,17 @@ TEST(net_lobby_comers) {
     CHECK(host.lobby.synced() && guests[0]->lobby.synced());
     CHECK(pump(all, [&] { return guests[1]->lobby.all_connected(); }));
     CHECK(host.lobby.name(1) == "Bob" && host.lobby.name(2) == "Bob (2)" && guests[1]->lobby.name(2) == "Bob (2)");
-    for (const char* n : {"Cid", "Dee", "Eve", "Fay"}) join(n);
-    CHECK(pump(all, [&] { return host.lobby.count() == 6 && guests[5]->lobby.closed(); }, 12000));
-    CHECK(guests[5]->lobby.take_error().find("full") != std::string::npos && !guests[4]->lobby.closed());
+    for (int count = 3; count < net::kMaxLobbyPlayers; ++count) {
+        const std::string name = "Guest" + std::to_string(count);
+        join(name.c_str());
+        CHECK(pump(all, [&] { return host.lobby.count() == count + 1 && guests.back()->lobby.active(); }));
+    }
+    join("Overflow");
+    CHECK(pump(all, [&] { return host.lobby.count() == net::kMaxLobbyPlayers && guests.back()->lobby.closed(); }, 12000));
+    CHECK(guests.back()->lobby.take_error().find("full") != std::string::npos && !guests[guests.size() - 2]->lobby.closed());
     host.session.kick(host.lobby.id_of(1));
-    CHECK(pump(all, [&] { return guests[0]->lobby.closed() && host.lobby.count() == 5 && guests[1]->lobby.count() == 5; }));
+    CHECK(pump(all, [&] { return guests[0]->lobby.closed() && host.lobby.count() == net::kMaxLobbyPlayers - 1 &&
+                               guests[1]->lobby.count() == net::kMaxLobbyPlayers - 1; }));
     CHECK(guests[0]->lobby.take_error().find("emoved by the host") != std::string::npos);
     CHECK(host.lobby.name(1) == "Bob");
 }

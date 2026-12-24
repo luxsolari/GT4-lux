@@ -1,4 +1,5 @@
 #include "gt4r/sim/ai/grid.h"
+#include "gt4r/race/field_size.h"
 
 #include <algorithm>
 
@@ -32,10 +33,12 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
 }
 
 int grid_places(const db::RaceEvents& events, const db::RaceEvent& e, const menu::RaceRequest& request) {
+    const int capacity = race::field_capacity(events.course_cars(request.course.empty() ? e.course : request.course));
+    if (request.field_size > 0) return std::clamp(request.field_size, 1, capacity);
     if (e.grid <= 0) return request.max_entry;
     if (request.sequence == "solo_event") {
         const int most = events.course_cars(request.course.empty() ? e.course : request.course);
-        return most > 0 ? std::min(e.grid, most) : e.grid;
+        return most > 0 ? std::min(e.grid, race::field_capacity(most)) : e.grid;
     }
     if (request.sequence == "single_race" || request.sequence == "practice") return request.max_entry > 0 ? request.max_entry : e.grid;
     return e.grid;
@@ -106,8 +109,17 @@ std::vector<GridEntry> grid_for(const db::RaceEvents& events, const menu::RaceRe
         else out.push_back(g);
         ++at;
     }
+    // A larger ordinary Arcade race extends the cars its picker chose, not sample_entry_6's
+    // placeholder pool (which can contain unrelated cars). Explicit custom grids are already full.
+    if (request.field_size > 0 && request.sequence == "single_race" && at > 0) out.resize(at);
     // (the places an empty pool left without a car and the scripts did not take run no car)
     out.erase(std::remove_if(out.begin(), out.end(), [](const GridEntry& g) { return g.car.empty(); }), out.end());
+    // Arcade's scripts supply five cars and some sample rows have no pool. Reuse that chosen field
+    // when explicitly expanded, rather than silently collapsing the requested grid back to six.
+    if (request.field_size > 0 && !out.empty()) {
+        const size_t chosen = out.size();
+        while (int(out.size()) < places - 1) out.push_back(out[out.size() % chosen]);
+    }
     if (!request.car.empty()) out.push_back(me);
     return out;
 }

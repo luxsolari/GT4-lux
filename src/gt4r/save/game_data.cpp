@@ -279,6 +279,14 @@ Bytes write_game(const GameState& s, const Codes& codes) {
     put_text(b, kChampionship, 0x20, s.suspended_racecode);
     b[kChampionship + 0x20] = u8(s.suspended), b[kChampionship + 0x21] = u8(s.suspended_session);
     if (s.championship_rest.size() == 0x66) std::memcpy(b.data() + kChampionship + 0x22, s.championship_rest.data(), 0x66);
+    // Host extension marker in the unused header bytes, never in the original six entrant slots.
+    if (b[kChampionship + 0x23] == 'G' && b[kChampionship + 0x24] == '4')
+        std::fill_n(b.data() + kChampionship + 0x23, 5, u8(0));
+    if (s.suspended && s.series.label == s.suspended_racecode && s.series.entrants.size() > 6) {
+        if (s.series.entrants.size() > 32) throw FormatError("championship: more than 32 entrants");
+        b[kChampionship + 0x23] = 'G', b[kChampionship + 0x24] = '4';
+        b[kChampionship + 0x25] = 1, b[kChampionship + 0x26] = u8(s.series.entrants.size());
+    }
     // A championship left in the middle (0x119BD8): its last race's number from 0 (the series' +0x174, which 0x3EF0E8 makes
     // the label's race count - 1), then its six entrants (u64 a code: the player's car's, an opponent's ENEMY_CARS row's; s32 the
     // paint, s32 the points).
