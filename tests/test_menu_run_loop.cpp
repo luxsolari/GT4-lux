@@ -1256,12 +1256,12 @@ TEST(disc_mod_event_two_race_championship) {
                "[race1]\n"
                "course = tsukuba\n"
                "laps = 1\n"
-               "cars = 5\n"
+               "cars = 4\n"
                "start = standing\n"
                "[race2]\n"
                "course = mini\n"
                "laps = 2\n"
-               "cars = 5\n"
+               "cars = 4\n"
                "start = rolling\n";
     }
     const std::string list = "copa_calle\t" + ini.string() + "\n";
@@ -1299,7 +1299,7 @@ TEST(disc_mod_event_two_race_championship) {
         int prize_pages_last = 0;
         for (int k = 1; k <= 2; ++k) {
             q.request.race = "am_x_copa_calle_copa_calle_020" + std::to_string(k);
-            // Use the mod's actual field: six rows mask a script error on unused grid slots.
+            // Four opponents plus the player: six rows mask a script error on unused grid slots.
             q.fill(5);
             q.work().set("SessionNumber", g.series.races_run);
             q.work().set("IsFinalSession", g.series.race_count > 0 && g.series.races_run + 1 >= g.series.race_count ? 1 : 0);
@@ -1323,8 +1323,8 @@ TEST(disc_mod_event_two_race_championship) {
                         return e ? std::optional<Bytes>(disc->volume().read(*e)) : std::nullopt;
                     });
                     const std::optional<db::RaceEvent> row1 = events.event("am_x_copa_calle_copa_calle_0201"), row2 = events.event(next);
-                    CHECK(row1 && row1->course == "tsukuba" && row1->laps == 1);
-                    CHECK(row2 && row2->course == "mini" && row2->laps == 2);
+                    CHECK(row1 && row1->course == "tsukuba" && row1->laps == 1 && row1->grid == 5);
+                    CHECK(row2 && row2->course == "mini" && row2->laps == 2 && row2->grid == 5);
                     CHECK(race::mod_race_start(*sdb, "am_x_copa_calle_copa_calle_0201") == race::StartType::Ten);
                     CHECK(race::mod_race_start(*sdb, next) == race::StartType::Rolling);
                 }
@@ -1367,11 +1367,12 @@ TEST(disc_mod_event_two_race_championship) {
         CHECK(g.series.label == "am_x_copa_calle_copa_calle_0200" && g.series.races_run == 0 && g.series.race_count == 2);
         Sequence q2(f, request);
         q2.request.race = "am_x_copa_calle_copa_calle_0201";
-        q2.fill();
+        q2.fill(5);
         q2.work().set("SessionNumber", g.series.races_run);
         q2.work().set("IsFinalSession", 0);
         CHECK(q2.menus({menu::Key::Accept}) == "COMMAND_START" && f.clean());
         menu::RaceResult r1 = q2.result(0);
+        r1.order.resize(5);
         r1.kind = menu::RaceResult::Kind::Championship, r1.series = "am_x_copa_calle_copa_calle_0200";
         q2.ran(r1);
         g.suspend_series(true);

@@ -41,8 +41,9 @@ public:
     // Whether a car of index below `cars` may start on a driving line by the row.
     bool may_need_lines(size_t cars) const;
     // The driving lines (once): from the course's driver file.
-    void add_lines(const course::AiData& data, const sim::ai::Tables& tables);
+    void add_lines(const course::AiData& data, const sim::ai::Tables& tables, size_t field_size = 6);
     bool has_lines() const { return lines_ != nullptr; }
+    bool has_lines(size_t field_size) const { return lines_ && field_size_ == field_size; }
     const StartRace& race() const { return race_; }
 
 private:
@@ -51,6 +52,7 @@ private:
     std::vector<float> splits_;
     std::unique_ptr<sim::RoadGround> ground_;
     std::unique_ptr<sim::ai::CourseLines> lines_;
+    size_t field_size_ = 0;
     StartRace race_;
 };
 

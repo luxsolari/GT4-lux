@@ -96,6 +96,7 @@ class ModCars;
 class ModMakers;
 class ModWheels;
 class ModEvents;
+class EventFields;
 // A mod car's or maker's picture: the disc's picture standing in (its size; else none), the mod's own file (a host path).
 struct ModPicture {
     std::string disc, png;
@@ -188,6 +189,9 @@ public:
     const ModWheels& mod_wheels();
     // The mods' events (mod_events.h): their RACE rows and labels and their pools of opponents.
     const ModEvents& mod_events();
+    // Category-sized stock GT fields. The raw RACE rows remain the reward/replay baseline.
+    // Created events retain their own count; category membership is read once from gtmode.adc.
+    int event_field(const std::string& label, int original);
     // The mods' cars the reader lists now that are not in yet (a mod installed since they were worked out), added to every table
     // read and to come; the labels added. The ones in stay as they are (a removed mod's car stays until the database is made
     // again), and so do the tables, label lists and pools already handed out (rows are added to them).
@@ -227,6 +231,8 @@ private:
     void extend_courses(const std::string& name, Table& t) const;
     void extend_courses(const std::string& name, Labels& l) const;
     std::unique_ptr<ModEvents> events_;
+    std::unique_ptr<EventFields> event_fields_;
+    bool event_fields_read_ = false;
     void read_mod_makers(bool more);
     std::string dealer_lists_;
     void warn_dealers(); // the mods' cars' dealer warnings (set_dealer_lists)

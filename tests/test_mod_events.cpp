@@ -144,6 +144,116 @@ TEST(expanded_created_event_disc) {
     CHECK(std::find(slow.begin(), slow.end(), "ka_01") == slow.end());
 }
 
+// Follow a created single race from the hall, rather than injecting its race code at launch.
+// A large candidate pool and the number racing are separate; the event owns its field.
+TEST(disc_mod_event_single_settings_and_opponents) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC");
+    for (int opponents : {5, 31}) {
+        ModEventFlow m(*disc, "my_event_1",
+            "[event]\ntitle = My event 1\nleague = r/beginner/beginner\n"
+            "prizes = 15000, 7500, 4000, 2000, 1000, 750\n"
+            "[field]\nopponents = ka_01, civic_sir2_92, s500_63\n"
+            "[race1]\ncourse = tsukuba\nlaps = 3\nstart = rolling\ncars = " + std::to_string(opponents) + "\n");
+        Flow& f = *m.f;
+        CHECK(f.gt_mode_with_a_car());
+        const auto n = menu::natives_of(*f.rt);
+        if (!n || !n->db().db) { CHECK(false); return; }
+        const auto& series = n->db().db->mod_events().series().back();
+        auto& vm = f.rt->vm();
+        const Value list = vm.lookup("GTmodeProject::EventData::BeginnerHallEvents");
+        CHECK(list.items() && list.items()->size() > 1);
+        if (!list.items()) return;
+        f.map_focus("BeginnerHall");
+        f.press({menu::Key::Accept});
+        for (size_t i = 2; i < list.items()->size(); ++i) f.press({menu::Key::Down});
+        f.press({menu::Key::Accept});
+        CHECK(f.page() == "EventInfoDialog" && f.text_of("label") == "My event 1");
+        const std::string description = f.rt->translate(Value{}, "EventInfo", series.series);
+        CHECK(description != series.series); // an unset description must not leak the internal ID
+        for (int i = 0; i < 3 && f.page() == "EventInfoDialog"; ++i) f.press({menu::Key::Accept});
+        CHECK(f.page() == "EventCourseRoot");
+        if (test::spec_ii(*disc)) {
+            CHECK(f.focus_on("TypicalOpponents"));
+            f.press({menu::Key::Accept});
+            CHECK(f.page() == "TypicalOpponentsPopup");
+            const auto* ka = n->db().car("ka_01");
+            CHECK(ka && f.text_of("col1").find(ka->name) != std::string::npos);
+            if (f.page() == "TypicalOpponentsPopup") f.press({menu::Key::Accept});
+            CHECK(f.focus_on("CourseItem"));
+        }
+        for (int i = 0; i < 6 && !f.rt->race_request(); ++i) f.press({menu::Key::Accept});
+        const auto q = f.rt->race_request();
+        CHECK(q && q->race == series.races.front() && q->sequence == "solo_event");
+        if (q) {
+            db::RaceEvents events(*n->db().db, f.rt->reader());
+            const auto event = events.event(q->race);
+            CHECK(event && event->course == "tsukuba" && event->laps == 3 && event->grid == opponents + 1);
+            CHECK(event && event->prize[0] == 150);
+            CHECK(sim::ai::grid_for(events, *q, 123).size() == size_t(opponents + 1));
+            std::printf("  menu launch: %s, %s, %d laps, %d cars\n", q->race.c_str(), q->course.c_str(),
+                        event ? event->laps : -1, event ? event->grid : -1);
+        }
+        CHECK(f.clean());
+    }
+}
+
+TEST(disc_spec_ii_mod_event_opponents_follow_race_and_car) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Spec II (GT4R_DISC)");
+    ModEventFlow m(*disc, "preview",
+        "[event]\ntitle = Preview\n"
+        "[field]\nopponents = civic_sir2_92\n"
+        "[race1]\ncourse = tsukuba\ncars = 31\nopponents = ka_01, s500_63, ka_01\n"
+        "[race2]\ncourse = tsukuba\ncars = 31\nopponent_cars = model\n"
+        "[race3]\ncourse = tsukuba\ncars = 31\nopponent_cars = class\n"
+        "[race4]\ncourse = tsukuba\ncars = 0\n");
+    Flow& f = *m.f;
+    CHECK(f.gt_mode_with_a_car());
+    const auto n = menu::natives_of(*f.rt);
+    if (!n || !n->db().db) { CHECK(false); return; }
+    const Value list = f.rt->vm().lookup("GTmodeProject::EventData::BeginnerHallEvents");
+    CHECK(list.items());
+    if (!list.items()) return;
+    f.map_focus("BeginnerHall");
+    f.press({menu::Key::Accept});
+    for (size_t i = 2; i < list.items()->size(); ++i) f.press({menu::Key::Down});
+    f.press({menu::Key::Accept});
+    for (int i = 0; i < 3 && f.page() == "EventInfoDialog"; ++i) f.press({menu::Key::Accept});
+    CHECK(f.page() == "EventCourseRoot");
+    if (f.page() != "EventCourseRoot") return;
+    const auto root = f.rt->current_page()->self();
+    const auto select = root->child("RaceSelect")->child("ScrollBox")->child("SelectBox");
+    CHECK(select->children.size() == 4);
+    if (select->children.size() != 4) return;
+    const auto preview = [&](size_t race) {
+        f.rt->set_focus(*root, select->children[race]);
+        f.rt->settle();
+        CHECK(f.focus_on("TypicalOpponents"));
+        f.press({menu::Key::Accept});
+        CHECK(f.page() == "TypicalOpponentsPopup");
+        const std::string shown = f.text_of("col1") + f.text_of("col2");
+        if (f.page() == "TypicalOpponentsPopup") f.press({menu::Key::Accept});
+        return shown;
+    };
+    const auto name = [&](const std::string& car) { return n->db().car(car)->name; };
+    const std::string listed = preview(0);
+    CHECK(listed.find(name("ka_01")) != std::string::npos && listed.find(name("s500_63")) != std::string::npos);
+    CHECK(listed.find(name("civic_sir2_92")) == std::string::npos);
+    CHECK(std::count(listed.begin(), listed.end(), '\n') == 1); // duplicate models shown once
+    const std::string original_car = f.rt->game().garage[size_t(f.rt->game().riding_car)].car;
+    CHECK(preview(1) == "- " + name(original_car));
+    f.drive_a_cheap_car(); // the entering car changes; no cached editor reference or old pool
+    CHECK(preview(1) == "- " + name("ka_01"));
+    const std::string same_class = preview(2);
+    const auto pool = race::event_opponent_pool(*n->db().db, n->db().program, "ka_01", 1);
+    CHECK(!pool.empty());
+    for (size_t i = 0; i < std::min<size_t>(32, pool.size()); ++i)
+        CHECK(same_class.find(name(pool[i])) != std::string::npos);
+    CHECK(preview(3) == "- No opponents in this race.");
+    CHECK(f.clean());
+}
+
 TEST(mod_event_halls) {
     CHECK(db::mod_event_hall("r/beginner/beginner") == db::ModEventHall::Beginner);
     CHECK(db::mod_event_hall("r/amateur/amateur") == db::ModEventHall::Beginner);
@@ -557,8 +667,9 @@ TEST(disc_mod_event_points_and_prize_car) {
     const menu::ProgressReport r = menu::play_progress(*m.f->rt, menu::default_progress_plan(*m.f->rt));
     if (!r.ok) std::printf("  error: %s\n", r.error.c_str());
     const std::shared_ptr<menu::GameNatives> n = menu::natives_of(*m.f->rt);
+    // Explicit custom points take precedence; an actual six-car stock result still uses the six-car curve.
     CHECK(menu::championship_points(n->db(), 0, "am_x_m_prize_0201") == 25 && menu::championship_points(n->db(), 2, "am_x_m_prize_0200") == 15 &&
-          menu::championship_points(n->db(), 3, "am_x_m_prize_0201") == 0 && menu::championship_points(n->db(), 0, "am_sunday_0501") == 12);
+          menu::championship_points(n->db(), 3, "am_x_m_prize_0201") == 0 && menu::championship_points(n->db(), 0, "am_sunday_0001", 6) == 12);
     script::Vm& vm = m.f->rt->vm();
     const std::vector<Value>* detail = vm.lookup("GTmodeProject::PresentData::detail_carlist").items();
     const std::vector<Value>* content = vm.lookup("GTmodeProject::PresentData::content_carlist").items();

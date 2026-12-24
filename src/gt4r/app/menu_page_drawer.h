@@ -11,6 +11,7 @@
 #include "gt4r/app/menu_image_key.h"
 #include "gt4r/app/mod_car_pictures.h"
 #include "gt4r/app/wheel_icon.h"
+#include "gt4r/formats/db/mod_events.h"
 
 #include "base/log.h"
 #include "formats/text/charset.h"
@@ -317,6 +318,7 @@ private:
     // whole picture. `held`: the picture itself; else `path`'s of the page, or with `from_disk` of the disc.
     void image(const std::string& path, Rect at, const std::vector<Rgba>& colors, float opacity, bool add, const SDL_FPoint* uv = nullptr,
                bool from_disk = false, const gt3r::Tex1::Image* held = nullptr, float base_w = -1.0f, bool widen = true) {
+        if (!held && event_banner(path, at, colors, opacity)) return;
         const gt3r::Tex1::Image* img = held ? held : path.empty() ? nullptr : from_disk ? disk_image(path) : pack_image(path);
         SDL_Texture* t = texture(img, path);
         if (!t) return;
@@ -353,6 +355,36 @@ private:
             c[i] = {k[0], k[1], k[2], k[3]};
         }
         quad(t, at, uv ? uv : whole, c, blend, layout_w, widen);
+    }
+    // The base race's flyer supplies native layout dimensions, but its branding is not the
+    // created event's identity. Without an authored banner, draw its own title with native fonts.
+    bool event_banner(std::string_view path, const Rect& at, const std::vector<Rgba>& colors, float opacity) {
+        while (path.starts_with('/')) path.remove_prefix(1);
+        constexpr std::string_view prefix = "piece/event_flyer/";
+        if (!path.starts_with(prefix) || !path.ends_with(".img")) return false;
+        path.remove_prefix(prefix.size()), path.remove_suffix(4);
+        if (path.starts_with("ts_")) path.remove_prefix(3);
+        auto* db = app_->db();
+        const auto* event = db ? db->mod_events().series_of(std::string(path) + "_0000") : nullptr;
+        if (!event || !event->picture.empty()) return false;
+        if (!colors.empty()) opacity *= float(colors[0].a) / 255.0f;
+        fill(at, {{25, 39, 61, 255}, {15, 22, 36, 255}, {8, 12, 22, 255}, {15, 22, 36, 255}}, opacity, false);
+        const float scale = std::min(at.w / 640.0f, at.h / 285.0f);
+        fill({at.x + 28 * scale, at.y + 70 * scale, 72 * scale, 3 * scale}, {{211, 177, 98, 255}}, opacity, false);
+        auto label = [&](const std::string& value, const char* font, float y, float height) {
+            Widget w;
+            w.type = "TextFace";
+            const std::string size = std::to_string(scale);
+            w.properties = {{"text", "string", {value}}, {"font", "string", {font}},
+                            {"scale_x", "digit", {size}}, {"scale_y", "digit", {size}},
+                            {"align", "digit", {"0"}}, {"adjust_scale", "digit", {"1"}},
+                            {"text_color", "RGBA", {"235", "238", "243", "255"}}};
+            const Rect box{at.x + 28 * scale, at.y + y * scale, at.w - 56 * scale, height * scale};
+            text(w, box, opacity, box);
+        };
+        label(event->title, "hb_24", 98, 46);
+        label(event->championship ? "Custom championship" : "Custom event", "hn_14", 161, 26);
+        return true;
     }
     // A picture of the page's packs; a mod car's stands in by its body car's, a mod maker's is its own (mod_car_pictures.h).
     const gt3r::Tex1::Image* pack_image(const std::string& path) {

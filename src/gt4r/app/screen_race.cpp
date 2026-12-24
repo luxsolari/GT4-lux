@@ -545,12 +545,8 @@ void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
         const std::optional<db::RaceEvent> event = db::find_event(events, q.race, region_of(app));
         const std::string& sequence = q.sequence.empty() ? setup.sequence : q.sequence;
         asked.sequence = sequence;
-        if (asked.field_size == 0 && !sdb->prologue() &&
-            (sequence == "single_race" || sequence == "solo_event" || sequence == "championship" || sequence == "practice") &&
-            !sdb->mod_events().rules(q.race)) {
-            asked.field_size = sequence == "single_race" ? race::ArcadeOptions::load(app.config()).field_size :
-                std::clamp(std::atoi(app.config().get("races", "field_size").value_or("0").c_str()), 0, 32);
-        }
+        if (asked.field_size == 0 && !sdb->prologue() && sequence == "single_race" && !sdb->mod_events().rules(q.race))
+            asked.field_size = race::ArcadeOptions::load(app.config()).field_size;
         menu::RaceRequest entrants = q;
         const int places = event ? sim::ai::grid_places(events, *event, asked) : q.max_entry;
         if (const auto* rules = sdb->mod_events().rules(q.race);
@@ -5703,16 +5699,9 @@ public:
                     }
                 hud_->draw_map_on_screen(dst.x, dst.y, k, marks, opacity);
             };
-            const auto* event_rules = app.db() ? app.db()->mod_events().rules(setup_.race) : nullptr;
-            const auto arcade_qualify = setup_.options.find("gt4r_arcade_qualifying");
-            const bool arcade_first = sequence_ == "single_race" && !setup_.is_quick_race && !setup_.online &&
-                arcade_qualify != setup_.options.end() && std::get<s32>(arcade_qualify->second) != 0;
-            if (setup_.cars > 1 && ((chosen && chosen->qualifying) || arcade_first || (event_rules && event_rules->qualifying))) {
-                // Free Qualify first; Exit ends it, then the race's menus.
-                LOG_INFO("Drive: a Free Qualify first");
-                free_qualify(app);
-            } else
-                enter_quick(0, true, prologue_hud_ && is_license(sequence_)); // (Prologue's lesson: its guide film first)
+            // Entry always opens the native pre-race page. Its qualifying button is a choice,
+            // not an automatic run forced by the event or Arcade/Custom race setting.
+            enter_quick(0, true, prologue_hud_ && is_license(sequence_)); // (Prologue's lesson: its guide film first)
         } else if (menus_) {
             leave_to_menus(app);
         }
@@ -8664,6 +8653,7 @@ private:
             menus_->start_project(command == "COMMAND_OPTION" ? "option" : "setting");
         } else if (command == "COMMAND_FREE_QUALIFY" && !setup_.qualify &&
                    (sequence_ == "championship" || sequence_ == "single_race" || sequence_ == "solo_event")) {
+            LOG_INFO("Drive: qualifying selected from the pre-race menu");
             apply_quick_tune();
             free_qualify(app);
         } else if (command == "COMMAND_NEXT_RACE" && next_race(app)) {
@@ -8864,10 +8854,7 @@ private:
             return false;
         }
         LOG_INFO("Drive: on to the next race, %s", q.race.c_str());
-        const auto* rule = sequence_ == "championship" ? app.db()->mod_events().rules(championship_race()) : nullptr;
-        if (rule && rule->qualifying && setup_.cars > 1)
-            free_qualify(app);
-        else enter_quick(0);
+        enter_quick(0); // each round offers Start and Free Qualify before running either
         return true;
     }
 

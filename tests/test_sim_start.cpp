@@ -54,6 +54,58 @@ TEST(sim_rolling_start_places) {
     CHECK(sim::rules::rolling_start_distance(-400, 20, 3, 2) == -400 && sim::rules::rolling_start_distance(-400, 20, 3, 5) == -460);
 }
 
+TEST(expanded_standing_grid_ground_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = full_disc();
+    if (!disc) SKIP("needs GT4R_DISC");
+    // Extending a straight grid must follow the road when its tail reaches a bend or a slope.
+    for (const char* course : {"tsukuba", "mini", "laguna", "suzuka", "fisco", "midfield", "r_mini", "r_midfield"}) {
+        for (size_t count : {size_t(6), size_t(32)}) {
+            auto session = sim::Session::open(*disc, course, std::vector<std::string>(count, "ka_01"));
+            int missed = 0, off_road = 0, in_pits = 0;
+            for (size_t i = 0; i < count; ++i) {
+                const auto& car = session->cars()[i];
+                const auto& record = session->record(i);
+                for (const auto& g : record.g) {
+                    missed += g.miss != 0;
+                    const int m = g.material;
+                    off_road += !(m == 0 || m == 1 || (m >= 7 && m <= 12));
+                    in_pits += (g.flags & 1) != 0;
+                }
+                sim::GroundHit ground;
+                const bool found = session->ground().at_place(car.position, ground);
+                CHECK(found && std::isfinite(car.position.y) && car.position.y > ground.point.y - 0.5f);
+                if (!found) std::printf("  %s car %zu: no road at %.1f %.1f %.1f\n", course, i, car.position.x, car.position.y, car.position.z);
+            }
+            std::printf("  %s %zu cars: %d missed wheels, %d off-road wheels, %d pit wheels\n", course, count, missed, off_road, in_pits);
+            CHECK(missed == 0 && off_road == 0 && in_pits == 0);
+        }
+    }
+}
+
+TEST(expanded_grid_heading_tracks_road_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = full_disc();
+    if (!disc) SKIP("needs GT4R_DISC");
+    for (const char* course : {"tsukuba", "mini", "laguna", "suzuka", "fisco", "midfield", "r_mini", "r_midfield"}) {
+        auto session = sim::Session::open(*disc, course, std::vector<std::string>(32, "ka_01"));
+        std::vector<size_t> computer;
+        for (size_t i = 0; i < 32; ++i) computer.push_back(i);
+        auto field = sim::ai::Field::open(*disc, course, *session, computer);
+        float worst = 0;
+        for (size_t i = 0; i < 32; ++i) {
+            // Independently authored driving-line geometry, rather than the placement helper's gates.
+            const float along = field->lines().heading_at(sim::ai::CourseLines::kMain, -1, session->cars()[i].course_v);
+            const float degrees = std::fabs(std::remainder(session->record(i).heading.host() - along, 6.283185307f)) * 57.2957795f;
+            if (i < session->ground().road().grid.size()) continue; // retain the disc's authored grid poses
+            worst = std::max(worst, degrees);
+            if (degrees > 0.1f) std::printf("  %s car %zu: heading differs by %.2f degrees\n", course, i + 1, degrees);
+            CHECK(degrees <= 0.1f);
+        }
+        std::printf("  %s: largest extra-grid heading error %.2f degrees\n", course, worst);
+    }
+}
+
 TEST(sim_disc_rolling_start) {
     Disc* disc = full_disc();
     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");

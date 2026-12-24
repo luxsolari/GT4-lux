@@ -898,7 +898,7 @@ private:
         case CRow::Tires: return "{Cross}: the tires and their wear";
         case CRow::TimeOfDay: return course_night(custom_.course) ? "This course has its own night" : "{Left/Right}: change  (the race's light and the cars' lamps)";
         case CRow::TimeSpeed: return "{Left/Right}: change  (the clock against the race's: x60 an hour a minute)";
-        case CRow::Qualifying: return "{Left/Right}: change  (a free practice of the field first; the pause's Exit ends it)";
+        case CRow::Qualifying: return "{Left/Right}: change  (choose Qualifying on the pre-race page; Exit returns to that page)";
         case CRow::Start: return custom_.order == GridOrder::Random ? "{Cross}: start (the grid drawn now)" : "{Cross}: start the race";
         default: return "{Left/Right}: change";
         }

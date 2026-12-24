@@ -1194,6 +1194,7 @@ void Runtime::open_page(std::shared_ptr<LiveWidget> page, bool replace, std::fun
             if (c) fresh_cars(*c);
     };
     fresh_cars(*page);
+    prepare_prize_page(*this, *page);
     // A page's root window calls keepMusic with its bgm string (mRootWindow::vf90 0x23502C;
     // empty when the layout omits bgm, stopping sequenced music without touching streams).
     // Prologue's layouts name no music, so leave its music untouched when bgm is absent.

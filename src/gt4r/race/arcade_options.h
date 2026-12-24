@@ -8,7 +8,7 @@
 
 namespace gt4r::race {
 
-// Arcade's choices are independent of GT Mode's default field and of a Custom race's explicit grid.
+// Arcade's choices are independent of GT events' authored fields and of a Custom race's explicit grid.
 struct ArcadeOptions {
     int field_size = 6;
     bool qualifying = false;

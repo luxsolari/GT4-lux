@@ -1,4 +1,5 @@
 #include "gt4r/formats/db/specdb.h"
+#include "gt4r/formats/db/event_fields.h"
 
 #include "gt4r/formats/course/course_recipe.h"
 
@@ -379,6 +380,22 @@ void SpecDb::warn_dealers() {
 const ModEvents& SpecDb::mod_events() {
     prepare_mods();
     return *events_;
+}
+
+int SpecDb::event_field(const std::string& label, int original) {
+    if (prologue_ || mod_events().rules(label)) return original;
+    if (!event_fields_read_) {
+        event_fields_read_ = true;
+        try {
+            const auto adc = read_("projects/gtmode/gtmode.adc");
+            const auto* races = table("RACE");
+            const auto* names = labels("RACE");
+            if (adc && races && names) event_fields_ = std::make_unique<EventFields>(EventFields::read(*adc, *races, *names));
+        } catch (const std::exception& e) {
+            LOG_WARN("GT event fields: %s", e.what());
+        }
+    }
+    return event_fields_ ? event_fields_->field(label, original) : original;
 }
 
 const ModWheels& SpecDb::mod_wheels() {

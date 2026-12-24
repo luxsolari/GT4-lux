@@ -59,7 +59,16 @@ FieldRun run_field_with(Disc& disc, db::SpecDb& db, const Field::Reader* read, c
             entries[i].start_distance = float(rules::rolling_start_distance(-400, 20, int(entries.size()), entries[i].grid_place >= 0 ? entries[i].grid_place : int(i)));
     Session::Options options;
     options.hold_steps = 0; // (the run's own, the drivers deciding through it)
-    auto session = std::make_unique<Session>(db, program, std::make_shared<const course::Runway>(std::move(*road)), entries, course_row(db, course), &options);
+    const auto shared_road = std::make_shared<const course::Runway>(std::move(*road));
+    std::unique_ptr<RoadGround> grid_ground;
+    std::unique_ptr<CourseLines> grid_lines;
+    if (entries.size() > shared_road->grid.size())
+        if (const auto lines = read ? Field::read(*read, course) : Field::read(disc, course)) {
+            grid_ground = std::make_unique<RoadGround>(*shared_road);
+            grid_lines = std::make_unique<CourseLines>(*lines, *grid_ground, Tables::load(program), entries.size());
+            options.grid_lines = grid_lines.get();
+        }
+    auto session = std::make_unique<Session>(db, program, shared_road, entries, course_row(db, course), &options);
     std::vector<size_t> computer(cars.size());
     for (size_t i = 0; i < computer.size(); ++i) computer[i] = i;
     bool rolling = false;

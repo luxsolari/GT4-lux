@@ -1,5 +1,6 @@
 #include "gt4r/sim/session.h"
 #include "gt4r/sim/program_prologue.h"
+#include "gt4r/sim/ai/drivers.h"
 
 #include "sim/exact/course_ground.h"
 
@@ -35,6 +36,9 @@ namespace {
 
 const F k0 = F::raw(0), kHalf = F::raw(0x3F000000);
 const F kPi = F::raw(0x40490FDB);
+
+course::Runway::Place extended_grid_place(const RoadGround& ground, std::span<const course::Runway::Place> grid,
+                                         int place, u8 material, float front, float rear, float width, const ai::CourseLines* lines);
 
 // The record's frame (x, y, z up) from the course's (x, y up, z): (x, -z, y), and back.
 Vec3 to_course(const ex::Vec3& v) { return {v.x.host(), v.z.host(), -v.y.host()}; }
@@ -102,7 +106,18 @@ std::unique_ptr<Session> Session::open(Disc& disc, const std::string& course, st
     std::vector<Entry> entries(cars.size());
     for (size_t i = 0; i < cars.size(); ++i)
         if (!stock_car(db, program, cars[i], entries[i].equipment)) throw std::runtime_error("session: no car " + cars[i]);
-    return std::make_unique<Session>(db, program, std::make_shared<const course::Runway>(std::move(*road)), entries, course_row(db, course), options);
+    const auto shared_road = std::make_shared<const course::Runway>(std::move(*road));
+    Options with_lines = options ? *options : Options{};
+    std::unique_ptr<RoadGround> grid_ground;
+    std::unique_ptr<ai::CourseLines> grid_lines;
+    if (entries.size() > shared_road->grid.size() && !with_lines.grid_lines)
+        if (const auto data = ai::Field::read(disc, course)) {
+            grid_ground = std::make_unique<RoadGround>(*shared_road);
+            grid_lines = std::make_unique<ai::CourseLines>(*data, *grid_ground, ai::Tables::load(program), entries.size());
+            with_lines.grid_lines = grid_lines.get();
+            options = &with_lines;
+        }
+    return std::make_unique<Session>(db, program, shared_road, entries, course_row(db, course), options);
 }
 
 std::optional<CourseRow> course_row(db::SpecDb& db, const std::string& course) {
@@ -247,7 +262,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             speed_tables_[i] = prologue::speed_tables(program, block[0x33]); // (feel_prologue.h)
         }
         c.pedal_style = e.pedal_style >= 0 ? u8(e.pedal_style) : e.automatic ? 0 : 1;
-        // The start place: the entry's, or one further back along the first place's line when the grid is shorter;
+        // The start place: the entry's, or further back following the road when the native grid is shorter;
         // a rolling start's on the road's middle at its distance along the course (❓ the program's on the course's
         // driving line there, 0x34C5E0 through the line object 0x46ADE8: the session has no line). The start's kind
         // (the conductor's virtual +0xF0): 0 the grid, 1 a rolling start at or past the line, 2 before it.
@@ -274,21 +289,9 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             at.pos.y = (F(at.pos.y) + F::raw(0x3F000000)).host();
         } else if (gt4_rules_ && size_t(want) < road_->grid.size()) {
             at = road_->grid[size_t(want)]; // (the place as the road has it: the set-up's query finds the road from 5 m above)
-        } else if (size_t(want) >= places.size() && places.size() >= 4) {
-            // Past the course's places (a field larger than its grid): the last two rows' pattern carried on back, each
-            // place the one two before it moved by the step between those two (the same side, the same stagger).
-            const size_t n = places.size(), k = size_t(want) - n, side = k % 2, rows = k / 2 + 1;
-            const course::Runway::Place &last = places[n - 2 + side], &before = places[n - 4 + side];
-            at = last;
-            at.pos.x += (last.pos.x - before.pos.x) * float(rows), at.pos.z += (last.pos.z - before.pos.z) * float(rows);
-            GroundHit h;
-            if (ground_->at_place(at.pos, h)) at.pos.y = h.point.y;
         } else if (size_t(want) >= places.size()) {
-            at = places[0];
-            const float back = 8.0f * float(want);
-            at.pos.x -= std::sin(at.heading) * back, at.pos.z -= std::cos(at.heading) * back;
-            GroundHit h;
-            if (ground_->at_place(at.pos, h)) at.pos.y = h.point.y;
+            at = extended_grid_place(*ground_, places, want, start.material, c.p.body_front.host(),
+                                     c.p.body_rear.host(), c.p.body_width.host(), options ? options->grid_lines : nullptr);
         }
         if (prologue_ && kind == 0 && !e.place && !road_->grid.empty()) at.heading = road_->grid[0].heading; // (0x3B6D5C: every car the first place's)
         if (e.line_start) at.pos = {e.line_start->x.host(), e.line_start->z.host(), -e.line_start->y.host()}, at.heading = (e.line_start->heading - kPi).host();
@@ -1467,4 +1470,82 @@ void Session::settle_moved(size_t i, ex::Vec3 was) {
     if (ground_->query(at, h)) c.road_seg = s32(u32(u16(gt3r::s16(h.cluster))) << 16 | u32(u16(h.triangle)));
 }
 
+} // namespace gt4r::sim
+
+namespace gt4r::sim {
+namespace {
+// Native grid coordinates end after a few cars. Extend behind the last place along the
+// road's gates, keeping alternating sides and checking the whole footprint at road height.
+// The returned native place is a nose anchor; the calculations below locate the body's centre.
+course::Runway::Place extended_grid_place(const RoadGround& ground, std::span<const course::Runway::Place> grid,
+                                          int place, u8 material, float front, float rear, float width, const ai::CourseLines* lines) {
+    const auto& tail = grid.back();
+    float tail_v = 0;
+    if (!ground.distance_along(tail.pos, tail_v)) throw std::runtime_error("session: cannot locate the grid on the road");
+    const auto& side = grid[grid.size() >= 2 ? grid.size() - 2 + (size_t(place) - grid.size()) % 2 : 0];
+    float side_v = tail_v, offset = 0;
+    Vec3 middle, direction, center;
+    const auto along_gate = [&](float distance) {
+        Vec3 left, right;
+        ground.gate_at(distance, left, right);
+        const float x = right.z - left.z, z = left.x - right.x;
+        const float length = std::hypot(x, z);
+        return length > 0.001f ? Vec3{x / length, 0, z / length} : Vec3{0, 0, 1};
+    };
+    if (ground.distance_along(side.pos, side_v)) {
+        direction = along_gate(side_v);
+        if (ground.road_middle(side_v, material, side.pos, center, nullptr, true))
+            offset = (side.pos.x - center.x) * direction.z - (side.pos.z - center.z) * direction.x;
+    }
+    const float v = tail_v - 10.0f * float(size_t(place) - grid.size() + 1);
+    const auto surface = [material](u8 m) {
+        const auto paved = [](int k) { return k == 0 || k == 1 || (k >= 7 && k <= 12); };
+        return paved(material) ? paved(m) : m == material;
+    };
+    for (int back = 0; back <= 4; ++back) {
+        const float at_v = v - float(back);
+        ground.middle_at(at_v, middle, direction);
+        // Gate widths and midpoint offsets change independently of the track's direction.
+        // Travel is perpendicular to the cross-track gate, not along its moving midpoint.
+        direction = along_gate(at_v);
+        middle.y = tail.pos.y; // choose the start's road level, not a bridge above it
+        float road_width = 0;
+        if (!ground.road_middle(at_v, material, middle, center, &road_width, true)) continue;
+        const float side_room = std::max(0.0f, road_width * 0.5f - width * 0.5f - 0.6f);
+        const float lateral = std::clamp(offset, -side_room, side_room);
+        for (float share : {1.0f, 0.5f, 0.0f}) {
+            course::Runway::Place at;
+            at.pos = {center.x + direction.z * lateral * share, center.y, center.z - direction.x * lateral * share};
+            at.heading = std::atan2(direction.x, direction.z);
+            // Authored driving arcs supply the tangent. Gates can be oblique and paved
+            // widths can jump at pit junctions, so neither is a reliable heading source.
+            if (const int line = lines ? lines->resolve(ai::CourseLines::kMain) : -1; line >= 0) {
+                const F point[3] = {F(at.pos.x), F(at.pos.y), F(at.pos.z)};
+                bool found = false;
+                const float distance = ground.course_distance(point, -1, &found).host();
+                if (found) at.heading = lines->heading_at(line, -1, distance) - kPi.host();
+            }
+            const float sx = std::sin(at.heading), sz = std::cos(at.heading);
+            bool safe = true;
+            for (float longitudinal : {-rear, 0.0f, front})
+                for (float across : {-width * 0.5f - 0.2f, width * 0.5f + 0.2f}) {
+                    const Vec3 p{at.pos.x + sx * longitudinal + sz * across, at.pos.y,
+                                 at.pos.z + sz * longitudinal - sx * across};
+                    GroundHit h;
+                    if (!ground.at_place(p, h) || !surface(h.material) || (h.flags & 1) ||
+                        std::fabs(h.point.y - at.pos.y) > 3.0f) safe = false;
+                }
+            GroundHit h;
+            if (safe && ground.at_place(at.pos, h) && surface(h.material) && !(h.flags & 1)) {
+                at.pos.y = h.point.y;
+                // car_setup moves a standing-grid anchor back by body_front before posing it.
+                at.pos.x += sx * front, at.pos.z += sz * front;
+                return at;
+            }
+        }
+    }
+    throw std::runtime_error("session: no road-supported extended grid place " + std::to_string(place + 1));
+}
+
+} // namespace
 } // namespace gt4r::sim

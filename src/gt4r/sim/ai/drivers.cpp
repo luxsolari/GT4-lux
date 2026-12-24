@@ -194,7 +194,7 @@ static Params params_from(const std::array<u8, 0x80>& s, int cls, const Tuning& 
 }
 
 Field::Field(const Session& session, const course::AiData& data, const Program& program, std::span<const size_t> computer, const Pace& pace)
-    : own_cars_(std::make_shared<const SessionCars>(session)), session_(own_cars_.get()), tables_(Tables::load(program)), lines_(data, session.ground(), tables_),
+    : own_cars_(std::make_shared<const SessionCars>(session)), session_(own_cars_.get()), tables_(Tables::load(program)), lines_(data, session.ground(), tables_, session.cars().size()),
       pace_(pace) {
     // The drivers' copy of phase 14 obeys the same contact switch as the car records.
     if (session.rule_kind() == 6) pace_.contact = false;
@@ -202,7 +202,7 @@ Field::Field(const Session& session, const course::AiData& data, const Program& 
 }
 
 Field::Field(const Cars& cars, const course::AiData& data, const Program& program, std::span<const size_t> computer, const Pace& pace)
-    : session_(&cars), tables_(Tables::load(program)), lines_(data, cars.ground(), tables_), pace_(pace) {
+    : session_(&cars), tables_(Tables::load(program)), lines_(data, cars.ground(), tables_, cars.size()), pace_(pace) {
     init(data, program, computer);
 }
 
@@ -1621,7 +1621,12 @@ void Field::decide(Driver& d) {
         if (!long_start && k::kmh30 <= v) d.start_flag = 1;
         const s32 ms = s32(clock_ / 3), delay = d.index < 32 ? pace_.start_delay[size_t(d.index)] : 0;
         const s32 left = (long_start ? 5000 : 2000) - ms + 1000 * delay;
-        if (left > 0) {
+        // The native launch look-ahead assumes the short grid is on a straight. An
+        // expanded grid can reach the preceding corner: looking 200 m through it cuts
+        // across the infield or pit exit. Use normal corner look-ahead there.
+        const bool expanded_corner = session_->size() > session_->ground().road().grid.size() &&
+                                     lines_.mode_at(CourseLines::kMain, F(d.s)) != 0;
+        if (left > 0 && !expanded_corner) {
             if (long_start) look = look + (int_f(left) * F::raw(0x43480000)) / F::raw(0x459C4000);
             else look = look + (int_f(left) * F::raw(0x42200000)) / F::raw(0x44FA0000);
         }
@@ -2130,7 +2135,7 @@ void Field::decide_car(size_t car, race::CarInput& in) {
     // (0x3F3400: a driven car stood in its pit box, F +0x4BA, or stopped for good, kind 8, decides nothing)
     {
         const ex::Car& c = session_->record(d.car);
-        if ((d.control != 0 || d.kind != 0) && c.race_hold == 0 && (c.hold != 0 || d.kind == 8)) idle(d);
+        if ((d.control != 0 || d.kind != 0) && c.race_hold == 0 && ((c.hold != 0 && d.kind != 2) || d.kind == 8)) idle(d);
         else decide(d);
     }
     // The outputs into the controls (0x464F38): the throttle pedal slews to the wanted throttle by the step in the arcs.
@@ -2148,6 +2153,9 @@ void Field::decide_car(size_t car, race::CarInput& in) {
     in.steer_angle = steer; // the session takes the angle itself (the command F +0x468), past the pad's lock curve
     in.throttle = d.applied_throttle;
     in.brake = d.brake.host();
+    // A shared-box queue holds a car on the entry lane, before the stop-line service.
+    // Native pit idling opens the clutch but does not brake: it would coast past its box.
+    if (d.kind == 2 && c.hold != 0) in.throttle = 0, in.brake = 1;
     in.reverse = d.reverse;
     // (a player's car its driver drives, in its rolling start, the pits or after its finish, keeps its control source, 0: F +0x467
     // tells the input)

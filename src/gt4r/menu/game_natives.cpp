@@ -1780,6 +1780,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
     // A mod car's pictures by its label: the body car's of the disc stand in (their sizes place the faces; mod_cars.h).
     rt.reader() = [read = rt.reader(), g = n.get()](const std::string& path) -> std::optional<Bytes> {
         std::optional<Bytes> file = read(path);
+        if (!file) file = mod_event_opponents_file(*g, path);
         if (file || path.find("piece/") == std::string::npos || !g->database->db) return file;
         if (const std::optional<db::ModPicture> p = g->database->db->mod_picture(path); p && !p->disc.empty()) return read(p->disc);
         return file;

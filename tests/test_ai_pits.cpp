@@ -4,14 +4,19 @@
 #include "test_framework.h"
 
 #include "diff.h"
+#include "gt4r/formats/course/course_file.h"
+#include "gt4r/formats/db/race_events.h"
+#include "gt4r/race/race_start.h"
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/program.h"
 #include "gt4r/sim/session.h"
+#include "gt4r/sim/suspend_snapshot.h"
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <set>
 
 using namespace gt4r;
 
@@ -259,4 +264,268 @@ TEST(ai_pits_online_boxes) {
     CHECK(by_number.car(0).box == 8 && by_number.car(1).box == 7);
     CHECK(pole.car(0).box == behind.car(1).box && pole.car(1).box == behind.car(0).box);
     CHECK(pole.car(0).box != behind.car(0).box);
+}
+
+TEST(expanded_pit_boxes_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = gt4_disc();
+    if (!disc) SKIP("needs GT4R_DISC");
+    const sim::Program program = sim::Program::load(*disc);
+    const std::vector<std::string> labels(32, "ka_01");
+    auto session = sim::Session::open(*disc, "tsukuba", labels);
+    std::vector<size_t> computer;
+    for (size_t i = 0; i < labels.size(); ++i) computer.push_back(i);
+    auto field = sim::ai::Field::open(*disc, "tsukuba", *session, computer);
+    sim::ai::PitStops pits(*field, program, labels.size());
+    const auto& line = field->lines().line(sim::ai::CourseLines::kPitStop);
+    std::set<int> boxes;
+    for (size_t i = 0; i < labels.size(); ++i) {
+        const int box = pits.car(i).box;
+        boxes.insert(box);
+        std::printf("  car %zu: box %d of %zu line points\n", i, box, line.size());
+        CHECK(box >= 3 && size_t(box + 3) < line.size());
+    }
+    CHECK(boxes.size() == (labels.size() + 1) / 2);
+    CHECK(pits.box_count() == 16);
+}
+
+TEST(expanded_pit_layout_geometry_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = gt4_disc();
+    if (!disc) SKIP("needs GT4R_DISC");
+    const auto program = sim::Program::load(*disc);
+    const auto tables = sim::ai::Tables::load(program);
+    for (const char* name : {"tsukuba", "mini", "laguna", "suzuka", "fisco", "midfield", "r_mini", "r_midfield"}) {
+        const auto* file = disc->volume().find(std::string("crs/") + name);
+        const auto data = sim::ai::Field::read(*disc, name);
+        CHECK(file && data);
+        if (!file || !data) continue;
+        const Bytes bytes = disc->volume().read(*file);
+        const auto course = course::CourseFile::parse(bytes);
+        const auto raw = course.section(bytes, course::kSlotRunway);
+        const auto road = course::Runway::parse(raw);
+        const sim::RoadGround ground(road);
+        const sim::ai::CourseLines native(*data, ground, tables);
+        const auto& original = native.line(sim::ai::CourseLines::kPitStop);
+        if (!native.pit_box_count()) continue;
+        for (size_t count : {size_t(6), size_t(7), size_t(8), size_t(9), size_t(12), size_t(13), size_t(26), size_t(31), size_t(32)}) {
+            try {
+                const sim::ai::CourseLines lines(*data, ground, tables, count);
+                const int wanted = count > 6 ? int((count + 1) / 2) : native.pit_box_count();
+                CHECK(lines.pit_box_count() == wanted);
+                const auto& stop = lines.line(sim::ai::CourseLines::kPitStop);
+                const size_t tail = original.size() - 3 - size_t(native.pit_box_count());
+                CHECK(stop.size() == size_t(wanted) + 3 + tail);
+                // The merge point may advance along the pit lane; later exit controls stay intact.
+                for (size_t k = 1; k < tail; ++k)
+                    CHECK(stop[stop.size() - k].dist == original[original.size() - k].dist &&
+                          stop[stop.size() - k].x == original[original.size() - k].x &&
+                          stop[stop.size() - k].y == original[original.size() - k].y);
+                std::set<int> used;
+                for (size_t i = 0; i < count; ++i) used.insert(lines.box_for_place(int(i)));
+                CHECK(used.size() == size_t(wanted));
+                for (int i = 0; i < wanted; ++i) {
+                    const auto& p = stop[size_t(3 + i)];
+                    sim::GroundHit hit;
+                    CHECK(ground.at_place({p.x, p.height, -p.y}, hit) && (hit.flags & 1));
+                    for (int j = 0; j < i; ++j) {
+                        const auto& q = stop[size_t(3 + j)];
+                        CHECK(std::hypot(p.x - q.x, p.y - q.y) >= 7.5f);
+                    }
+                }
+                race::StartCourse start(road, raw, 0);
+                start.set_race(race::Conductor::Other, {}, -1);
+                start.add_lines(*data, tables, 6);
+                start.add_lines(*data, tables, count);
+                CHECK(start.has_lines(count) && start.race().lines->pit_box_count() == wanted);
+                if (count == 32) {
+                    const auto* kept = start.race().lines;
+                    bool rejected = false;
+                    try { start.add_lines(*data, tables, 100); }
+                    catch (const std::exception&) { rejected = true; }
+                    CHECK(rejected && start.race().lines == kept && start.has_lines(count));
+                }
+                race::CarStart pit;
+                pit.kind = 6;
+                const auto planned = race::plan_start(start.race(), count - 1, int(count - 1), pit);
+                const auto& box = stop[size_t(lines.box_for_place(int(count - 1)))];
+                CHECK(planned.line && std::fabs(planned.line->x.host() - box.x) < 0.01f &&
+                      std::fabs(planned.line->y.host() - box.y) < 0.01f);
+                std::printf("  %s: %zu cars, %d grounded service slots\n", name, count, lines.pit_box_count());
+            } catch (const std::exception& e) {
+                std::printf("  %s: %zu cars: %s\n", name, count, e.what());
+                CHECK(false);
+            }
+        }
+    }
+}
+
+TEST(expanded_pit_layout_all_circuits_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = gt4_disc();
+    if (!disc) SKIP("needs GT4R_DISC");
+    auto db = sim::ai::open_specdb(*disc);
+    const auto tables = sim::ai::Tables::load(sim::Program::load(*disc));
+    const db::RaceEvents events(db, [&](const std::string& path) -> std::optional<Bytes> {
+        const auto* file = disc->volume().find(path);
+        return file ? std::optional<Bytes>(disc->volume().read(*file)) : std::nullopt;
+    });
+    int checked = 0;
+    for (const auto& course : db.courses()) {
+        if (events.course_cars(course.label) < 6) continue;
+        const auto* file = disc->volume().find("crs/" + course.label);
+        const auto data = sim::ai::Field::read(*disc, course.label);
+        if (!file || !data) continue;
+        const Bytes bytes = disc->volume().read(*file);
+        const auto parsed = course::CourseFile::parse(bytes);
+        const auto road = course::Runway::parse(parsed.section(bytes, course::kSlotRunway));
+        const sim::RoadGround ground(road);
+        const sim::ai::CourseLines native(*data, ground, tables);
+        if (native.pit_box_count() == 0) continue;
+        ++checked;
+        try {
+            const sim::ai::CourseLines expanded(*data, ground, tables, 32);
+            CHECK(expanded.pit_box_count() == 16);
+        } catch (const std::exception& e) {
+            std::printf("  %s: %s\n", course.label.c_str(), e.what());
+            CHECK(false);
+        }
+    }
+    std::printf("  checked 32-car service layouts on %d full-size circuits\n", checked);
+    CHECK(checked >= 8);
+}
+
+TEST(expanded_field_pit_service_and_ground_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = gt4_disc();
+    if (!disc) SKIP("needs GT4R_DISC");
+    auto db = sim::ai::open_specdb(*disc);
+    const auto program = sim::Program::load(*disc);
+    for (const char* course_name : {"tsukuba", "mini"})
+    for (size_t count : {size_t(6), size_t(32)}) {
+        const auto* file = disc->volume().find(std::string("crs/") + course_name);
+        CHECK(file);
+        if (!file) return;
+        const Bytes bytes = disc->volume().read(*file);
+        const auto course = course::CourseFile::parse(bytes);
+        const auto road = std::make_shared<const course::Runway>(course::Runway::parse(course.section(bytes, course::kSlotRunway)));
+        const auto data = sim::ai::Field::read(*disc, course_name);
+        CHECK(data.has_value());
+        if (!data) return;
+        const sim::RoadGround grid_ground(*road);
+        const sim::ai::CourseLines grid_lines(*data, grid_ground, sim::ai::Tables::load(program), count);
+        std::vector<sim::Entry> entries(count);
+        std::vector<size_t> computer;
+        for (size_t i = 0; i < count; ++i) {
+            CHECK(sim::stock_car(db, program, "ka_01", entries[i].equipment));
+            entries[i].fuel = true, entries[i].control = 2;
+            computer.push_back(i);
+        }
+        sim::Session::Options options;
+        options.grid_lines = &grid_lines;
+        sim::Session session(db, program, road, entries, sim::course_row(db, course_name), &options);
+        auto field = sim::ai::Field::open(*disc, course_name, session, computer);
+        auto hooks = sim::ai::session_pit_hooks(session);
+        std::vector<int> tires(count), held(count), no_ground(count);
+        std::vector<bool> returned(count), lost(count);
+        std::vector<float> fuel_high(count);
+        const auto change = hooks.new_tire;
+        hooks.new_tire = [&](size_t i, int wheel) { ++tires[i]; change(i, wheel); };
+        sim::ai::PitStops pits(*field, program, count, hooks);
+        std::vector<race::CarInput> inputs(count);
+        race::FlowSetup setup;
+        setup.start = race::StartType::None, setup.lap_length = road->length;
+        race::RaceFlow flow(setup, session.cars());
+        const auto step = [&] {
+            pits.before(*field, inputs);
+            field->step(session, inputs);
+            pits.after(session, *field);
+            flow.step(session.cars());
+        };
+        for (size_t i = 0; i < count; ++i) session.set_fuel(i, gt3r::ee::F(10.0f));
+        int queued = 0, steps = 0, peak_service = 0;
+        bool resumed_pits = false;
+        for (; steps < 360 * 60; ++steps) {
+            if (steps == 20 * 60)
+                for (size_t i = 0; i < count; ++i) pits.request(i);
+            step();
+            std::set<int> servicing;
+            for (size_t i = 0; i < count; ++i) {
+                const auto& pit = pits.car(i);
+                if (pit.hold > 0) {
+                    CHECK(pit.box >= 3 && servicing.insert(pit.box).second);
+                }
+                queued += pit.box < 0 && session.record(i).hold != 0;
+                if (pit.hold > 0 && std::fabs(session.cars()[i].speed) < 0.1f) ++held[i];
+                if (held[i] > 0) fuel_high[i] = std::max(fuel_high[i], session.fuel(i));
+                returned[i] = returned[i] || (held[i] > 0 && field->kind(i) == 0);
+                if (steps % 60 == 0) {
+                    const auto& car = session.cars()[i];
+                    sim::GroundHit ground;
+                    const bool found = session.ground().at_place(car.position, ground);
+                    no_ground[i] = found ? 0 : no_ground[i] + 1;
+                    lost[i] = lost[i] || !std::isfinite(car.position.y) || no_ground[i] >= 5 ||
+                              (found && car.position.y < ground.point.y - 2.0f);
+                }
+            }
+            peak_service = std::max(peak_service, int(servicing.size()));
+            if (count == 32 && !resumed_pits) {
+                bool waiting = false;
+                for (size_t i = 0; i < count; ++i)
+                    waiting = waiting || (pits.car(i).box < 0 && session.record(i).hold > 0) ||
+                              (pits.car(i).box >= 9 && pits.car(i).hold > 0);
+                if (waiting) {
+                    namespace ss = sim::suspend;
+                    const auto snap = ss::capture_snapshot(session, field.get(), &pits, flow);
+                    const auto package = ss::parse_snapshot(ss::encode_snapshot(snap, u64(steps), ss::snapshot_hash(snap), 0));
+                    const auto before = tires;
+                    for (int k = 0; k < 120; ++k) step();
+                    const auto expected = ss::capture_snapshot(session, field.get(), &pits, flow);
+                    ss::install_snapshot(session, field.get(), &pits, flow, package.state);
+                    tires = before; // rewind the test's observation along with the simulation
+                    for (int k = 0; k < 120; ++k) step();
+                    CHECK(ss::snapshot_hash(ss::capture_snapshot(session, field.get(), &pits, flow)) == ss::snapshot_hash(expected));
+                    resumed_pits = true, steps += 120;
+                    std::printf("  occupied-pit checkpoint: 120-step continuation checked\n");
+                }
+            }
+            if (std::all_of(returned.begin(), returned.end(), [](bool v) { return v; })) break;
+        }
+        std::printf("  %s: %zu cars, %d boxes, %.1f s, %d braking/queued car-steps, peak simultaneous service %d\n",
+                    course_name, count, pits.box_count(), steps / 60.0, queued, peak_service);
+        for (size_t i = 0; i < count; ++i) {
+            std::printf("    car %zu: held %d, tires %d, fuel %.2f/%.2f, returned %d, lost %d, kind %d, box %d\n",
+                        i, held[i], tires[i], fuel_high[i], session.tank(i), int(returned[i]), int(lost[i]), field->kind(i), int(pits.car(i).box));
+            CHECK(held[i] >= 600 && tires[i] == 4 && fuel_high[i] >= session.tank(i) - 0.1f && returned[i]);
+            CHECK(!lost[i]);
+        }
+        if (count == 32) CHECK(pits.box_count() == 16 && peak_service > 6 && peak_service <= 16 && resumed_pits);
+    }
+}
+
+TEST(expanded_start_keeps_main_track_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) disc = gt4_disc();
+    if (!disc) SKIP("needs GT4R_DISC");
+    const auto program = sim::Program::load(*disc);
+    for (size_t count : {size_t(6), size_t(32)}) {
+        auto session = sim::Session::open(*disc, "tsukuba", std::vector<std::string>(count, "ka_01"));
+        std::vector<size_t> computer;
+        for (size_t i = 0; i < count; ++i) computer.push_back(i);
+        auto field = sim::ai::Field::open(*disc, "tsukuba", *session, computer);
+        sim::ai::PitStops pits(*field, program, count, sim::ai::session_pit_hooks(*session));
+        std::vector<race::CarInput> inputs(count);
+        std::vector<bool> entered(count);
+        for (int step = 0; step < 60 * 60; ++step) {
+            pits.before(*field, inputs);
+            field->step(*session, inputs);
+            pits.after(*session, *field);
+            for (size_t i = 0; i < count; ++i)
+                if (!entered[i] && field->kind(i) >= 2 && field->kind(i) <= 4) {
+                    entered[i] = true;
+                    std::printf("  %zu-car start: car %zu entered the pits unasked at %.2f s\n", count, i, step / 60.0);
+                }
+        }
+        CHECK(std::none_of(entered.begin(), entered.end(), [](bool v) { return v; }));
+    }
 }

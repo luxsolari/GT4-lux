@@ -24,7 +24,7 @@ using F = gt3r::ee::F;
 struct PitCar {
     u8 flags = 0;      // F +0x4B1: bit 0 the line just crossed, 2 service wanted, 3 the pits asked for, 4 on the pit lane
     u8 x4B2 = 0;       // F +0x4B2 ❓ (the car leaves the race through the pits)
-    s8 box = 0;        // F +0x4B7: its box, a point of the stop line (line 4)
+    s8 box = 0;        // F +0x4B7: service point on line 4; -1 while an expanded-field car waits for a free box
     u16 service = 0;   // F +0x4B8: 0x1 / 0x2 ❓, 0x4 tires wanted, 0x8 fuel wanted, 0x10 the player's choice asked, 0x20 the
                        // fuel hose on, 0x40 / 0x80 front / rear tires, 0x100 refuelling, 0x200 the tires changed
     u16 hold = 0;      // F +0x4BA: the hold counter (steps left standing)

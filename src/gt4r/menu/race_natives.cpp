@@ -11,6 +11,7 @@
 #include "gt4r/menu/native.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/runtime_internal.h"
+#include "gt4r/race/field_size.h"
 
 #include <algorithm>
 #include <cmath>
@@ -68,6 +69,11 @@ using script::Vm;
 
 namespace {
 
+bool race_prize_page(Runtime& rt, const LiveWidget* page) {
+    const auto project = rt.project();
+    return page && page->name == "PrizeRoot" && project &&
+           (project->name() == "quick-event" || project->name() == "quick-championship");
+}
 
 // A time in ms as the quick pages write it: M'SS.mmm, with hours H:MM'SS.mmm; no time: the
 // font's dashes (character 0x7F).
@@ -182,6 +188,26 @@ std::string quick_project(const std::string& sequence) {
     return it == by_sequence.end() ? std::string() : it->second;
 }
 
+void prepare_prize_page(Runtime& rt, LiveWidget& page) {
+    if (!race_prize_page(rt, &page)) return;
+    // The six-row grid adapter must not truncate a finishing position on an award page.
+    // Keep the disc's existing ordinals/models; extend only their small lookup tables.
+    if (auto* keys = rt.vm().lookup(page.path() + "::ordinal_keys").items()) {
+        while (keys->size() < size_t(race::kMaxField)) {
+            const int rank = int(keys->size()) + 1;
+            const char* suffix = rank % 100 >= 11 && rank % 100 <= 13 ? "th" :
+                                 rank % 10 == 1 ? "st" : rank % 10 == 2 ? "nd" : rank % 10 == 3 ? "rd" : "th";
+            const std::string ordinal = std::to_string(rank) + suffix, key = "Rank" + ordinal;
+            keys->push_back(text(key));
+            if (rt.translate(widget_value(page.self()), "RaceDisplay", key) == key)
+                rt.add_text("RaceDisplay", key, ordinal);
+        }
+    }
+    // Retail awards use a model array; Spec II shows a numeric rank instead.
+    if (auto* models = rt.vm().lookup(page.path() + "::model_files").items(); models && models->size() >= 6)
+        models->resize(std::max(models->size(), size_t(race::kMaxField)), (*models)[5]);
+}
+
 void install_race_natives(Runtime& rt, script::Module& menu) {
     auto cls = std::make_shared<script::Module>();
     cls->name = "MQuickWork", cls->is_class = true;
@@ -201,11 +227,12 @@ void install_race_natives(Runtime& rt, script::Module& menu) {
                 });
                 continue;
             }
-            o->property(n, [work, n] {
+            o->property(n, [work, n, r] {
                 const s32 value = work().get(n);
                 // Original scripts instantiate Grid1..Grid6. Full rows remain available to the host UI.
                 if (n == "numberOfEntries") return number(std::min(value, s32(QuickWork::kPageRows)));
-                if (n == "playerGridNumber") return number(std::min(value, s32(QuickWork::kPageRows - 1)));
+                if (n == "playerGridNumber" && !race_prize_page(*r, r->current_page()))
+                    return number(std::min(value, s32(QuickWork::kPageRows - 1)));
                 return number(value);
             }, [work, n](const Value& v) {
                 work().set(n, script::value_int(v));

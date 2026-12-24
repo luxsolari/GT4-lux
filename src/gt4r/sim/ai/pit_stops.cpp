@@ -2,6 +2,8 @@
 
 #include "gt4r/sim/session.h"
 
+#include <algorithm>
+
 namespace gt4r::sim::ai {
 
 PitHooks session_pit_hooks(Session& session) {
@@ -47,16 +49,17 @@ PitStops::PitStops(const Field& field, const Program& program, size_t cars, PitH
     if (program.known()) race_.refuel_rate = program.b(0x620E25);
     japan_ = program.known() && program.release() == Release::Japan;
     online_test_ = program.known() && program.release() == Release::OnlineTest;
+    box_count_ = field.lines().pit_box_count();
     for (const LinePoint& p : field.lines().line(CourseLines::kPitStop)) line_.dist.push_back(F(p.dist)), line_.heading.push_back(F(p.heading));
-    // A car's box (0x363B10 by 0x46BDA0): the stop line's point 8 less its place on the grid (none without the line).
-    for (size_t i = 0; i < cars; ++i) cars_[i].box = line_.dist.empty() ? 0 : gt3r::s8(8 - (i < race_.box_places.size() ? race_.box_places[i] : int(i)));
+    // The field-sized service boxes; online places remain stable across machines.
+    for (size_t i = 0; i < cars; ++i)
+        cars_[i].box = gt3r::s8(field.lines().box_for_place(i < race_.box_places.size() ? race_.box_places[i] : int(i)));
     // (a pit start's hold, F +0x4BA = 120 from the set-up 0x363B10: counted down by the stop's routine 0x35C0B8 as any hold)
     if (hooks_.start_hold)
         for (size_t i = 0; i < cars; ++i) cars_[i].hold = hooks_.start_hold(i);
 }
 
 void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
-    (void)field;
     const StepRate::Scope at_rate(rate_);
     for (size_t i = 0; i < cars_.size() && i < inputs.size(); ++i) {
         PitCar& c = cars_[i];
@@ -64,9 +67,24 @@ void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
         const u16 svc = c.service;
         const u8 chose_f = c.tire_front, chose_r = c.tire_rear;
         const bool held = c.hold != 0;
+        bool queued = false;
+        if (c.box < 0 && (c.flags & 8) && field.kind(i) == 2) {
+            const F lap(field.lines().lap());
+            const auto distance = [&](size_t car) { return last_d_[car] < lap * F(0.5f) ? last_d_[car] + lap : last_d_[car]; };
+            const F d = distance(i);
+            int ahead = 0;
+            for (size_t j = 0; j < cars_.size(); ++j)
+                if (j != i && cars_[j].box < 0 && (cars_[j].flags & 8) && field.kind(j) == 2 &&
+                    (d < distance(j) || (d == distance(j) && j < i))) ++ahead;
+            // Queue in the straight before the service boxes, not on the entry marker's bend.
+            // Eight metres per waiting car, with braking room before the front waiting point.
+            const F brake_at = line_.box_dist(3) - F(80.0f + 8.0f * float(ahead));
+            queued = !(d < brake_at);
+        }
         // The stop's own timing (0x35C0B8, phase 4, while the hold counter runs): the counter, the tires.
         if (held) e = pit_hold_step(c, std::vector<gt3r::s8>(axle_));
-        if (hooks_.hold) hooks_.hold(i, c.hold); // (the session holds the car while the counter runs)
+        // A queued car is held physically, but its service timer must not run before it gets a box.
+        if (hooks_.hold) hooks_.hold(i, queued ? u16(1) : c.hold);
         // The input phase after it (0x349FD0 → 0x35BFE8): the choice made for a B-spec car whose wait ran out (0x35BF08), or
         // the player's from the pit menu (choose()).
         // (A car by a recording: the record has the choice, the one made by the wait too: the mail is not looked at.)
@@ -78,7 +96,7 @@ void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
             pit_choice(c, ch.command, ch.front, ch.rear, ch.fuel);
             pending_[i].reset();
         }
-        if (!held) continue;
+        if (!held && !queued) continue;
         // At 645 with tires served: the stop's record takes the tires fitted (0xFE: the car's own kind again; a choice the
         // kind chosen).
         if (c.hold == rate_.steps(0x285, 0x21A) && (svc & 0xC0)) {
@@ -104,6 +122,45 @@ void PitStops::before(const Field& field, std::span<race::CarInput> inputs) {
         race::CarInput& in = inputs[i];
         in.throttle = 0, in.brake = 1, in.steer_angle = 0;
     }
+}
+
+void PitStops::reserve_box(size_t car, const Session& session, const Field& field, bool entering) {
+    const int count = box_count_;
+    if (count == 0 || cars_.size() <= size_t(count)) return;
+    const F lap(field.lines().lap());
+    const auto distance = [&](size_t i) {
+        const F d(session.cars()[i].course_v);
+        return d < lap * F(0.5f) ? d + lap : d;
+    };
+    const auto busy = [&](int box) {
+        for (size_t i = 0; i < cars_.size(); ++i) {
+            if (i == car || cars_[i].box != box) continue;
+            const int kind = field.kind(i);
+            if (kind == 3 || (kind == 2 && (cars_[i].flags & 8))) return true;
+            // Let the previous occupant clear the box before another turns onto the stop line.
+            if (kind == 4 && distance(i) < line_.box_dist(box) + F(8.0f)) return true;
+        }
+        return false;
+    };
+    PitCar& c = cars_[car];
+    // Serve the front of the physical queue first. Index order can otherwise release a
+    // car behind a stopped rival, making its driver try to pass the queue in the narrow lane.
+    if (c.box < 0 || entering)
+        for (size_t i = 0; i < cars_.size(); ++i)
+            if (i != car && cars_[i].box < 0 && (cars_[i].flags & 8) && field.kind(i) == 2 &&
+                (distance(car) < distance(i) || (distance(car) == distance(i) && i < car))) {
+                c.box = -1;
+                return;
+            }
+    if (c.box >= 3 && c.box < 3 + count && !busy(c.box)) return;
+    // Once service is requested, choose a free box still ahead. With none free, wait on the
+    // entry lane (box -1); that sentinel is already carried by the checkpoint's pit record.
+    for (int box = 3 + count - 1; box >= 3; --box)
+        if (distance(car) < line_.box_dist(box) - F(25.0f) && !busy(box)) {
+            c.box = gt3r::s8(box);
+            return;
+        }
+    c.box = -1;
 }
 
 bool PitStops::in_stretch(size_t car, float lap) const {
@@ -167,7 +224,9 @@ void PitStops::after(const Session& session, Field& field) {
         // On the pit lane (phase 18, 0x369888): a wheel on the ground on a triangle flagged bit 0, in a race with pit stops.
         // A car held in its box stands lifted, its wheels flagged off the ground: it keeps the flag it had (on the lane after a
         // stop; a pit start's car, its flags cleared by the set-up, off it until it is let down).
-        if (c.hold == 0) {
+        // A reservation can be pending while the car is still driving into the lane.
+        // Only a physical hold preserves the previous contact flag.
+        if (c.hold == 0 && session.record(i).hold == 0) {
             bool lane = false;
             for (const auto& g : session.record(i).g) lane = lane || (!g.miss && (g.flags & 1));
             c.flags = u8((c.flags & ~0x10) | (lane && race_.pits ? 0x10 : 0));
@@ -178,12 +237,24 @@ void PitStops::after(const Session& session, Field& field) {
         sv.pits_on = race_.pits, sv.lap_state = lap_state, sv.fuel_on = need.fuel_on, sv.control = gt3r::s8(control);
         sv.player_choice = race_.pit_menu;
         if (hooks_.mark) c.pad_state = hooks_.mark(i); // (F +0x62E: a "Passing pit lane" penalty given this step asks the visit)
+        if (in.kind == 2) {
+            const F now = d < L * F(0.5f) ? d + L : d;
+            const F before = last_d_[i] < L * F(0.5f) ? last_d_[i] + L : last_d_[i];
+            if ((c.box < 0 && (c.flags & 8)) || c.service != 0 ||
+                (before < line_.marker(1) && line_.marker(1) <= now && service_of(c, sv) != 0))
+                reserve_box(i, session, field);
+        }
         flow_.step(c, in, line_, acts, [&] { return service_of(c, sv); });
         if (hooks_.set_mark) hooks_.set_mark(i, c.pad_state);
         for (const PitAction& a : acts) {
             switch (a.kind) {
             case PitAction::Enter: // (0x3453A0 also marks the car as asked for the pits)
-                if (field.pit_enter(i)) c.flags |= 8;
+                if (field.pit_enter(i)) {
+                    c.flags |= 8;
+                    // Reserve before the marked service stretch, so a short lane can queue
+                    // behind its entrance instead of collecting stopped cars on the entry bend.
+                    reserve_box(i, session, field, true);
+                }
                 break;
             case PitAction::Stop: field.pit_stop(i); break;
             case PitAction::Leave: field.pit_leave(i); break;

@@ -783,6 +783,7 @@ void RaceWorld::build_simulation() {
                 player_ps_ = 0;
             }
             sim::Session::Options options;
+            options.grid_lines = start_course_->race().lines;
             if (setup_.own_hold) options.hold_steps = 0;
             options.rules = race::event_rule_block(setup_.event_row);
             if (!setup_.event_row.empty()) options.rules[0x40] = u8(entries.size() - 1); // (the cars on the grid less one: 5 of six, 1 of two in the original's states)
@@ -908,6 +909,7 @@ void RaceWorld::build_simulation() {
                     pitted_.assign(setup_.entries.size(), 0);
                     tires_fitted_ = pit_hooks.tires;
                     pits_ = std::make_unique<sim::ai::PitStops>(*field_, program, setup_.entries.size(), pit_hooks, pr);
+                    if (!noted_) LOG_INFO("Drive: %d service boxes for %zu cars", pits_->box_count(), setup_.entries.size());
                     open_pit_scene();
                 } catch (const std::exception& e) {
                     if (!noted_) LOG_WARN("Drive: no computer drivers (%s); the simple driver drives", e.what());
@@ -941,10 +943,11 @@ void RaceWorld::plan_starts(const sim::Program& program, std::vector<sim::Entry>
     bool on_line = start_course_->may_need_lines(entries.size());
     for (size_t i = 0; i < entries.size(); ++i) {
         const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
-        on_line = on_line || we.start_speed > 0 || !std::isnan(we.start_distance) || we.start_kind == 6; // (a pit start: the stop line's box)
+        on_line = on_line || we.start_speed > 0 || !std::isnan(we.start_distance) || we.start_kind == 6 ||
+                  (we.grid_place >= 0 && size_t(we.grid_place) >= road.grid.size());
     }
-    if (on_line && !start_course_->has_lines() && app_.disc())
-        if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course)) start_course_->add_lines(*data, sim::ai::Tables::load(program));
+    if (on_line && !start_course_->has_lines(entries.size()) && app_.disc())
+        if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course)) start_course_->add_lines(*data, sim::ai::Tables::load(program), entries.size());
     starts_.clear();
     for (size_t i = 0; i < entries.size(); ++i) {
         const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
@@ -1892,6 +1895,7 @@ void RaceWorld::step_pit_scene() {
             c.gantry = c.box, c.gantry_heading = c.box_heading;
             float best = -1;
             for (const course::Runway::Place& at : course_->road().pit_stops) {
+                if (field_->lines().adaptive_pits()) break; // each generated box owns its crew/gantry position
                 const RVec d{at.pos.x - c.box.x, at.pos.y - c.box.y, at.pos.z - c.box.z};
                 if (best >= 0 && !(render::dot(d, d) < best)) continue;
                 best = render::dot(d, d);

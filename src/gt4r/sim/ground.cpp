@@ -379,7 +379,7 @@ void RoadGround::middle_at(float v, Vec3& point, Vec3& direction) const {
     else direction = {0, 0, 1};
 }
 
-bool RoadGround::road_middle(float v, int road, const Vec3& near, Vec3& middle, float* width) const {
+bool RoadGround::road_middle(float v, int road, const Vec3& near, Vec3& middle, float* width, bool exclude_pits) const {
     Vec3 l, r;
     gate_at(v, l, r);
     const float dx = r.x - l.x, dz = r.z - l.z;
@@ -410,7 +410,7 @@ bool RoadGround::road_middle(float v, int road, const Vec3& near, Vec3& middle, 
         bool on = false;
         float y = top, hit_y = 0;
         for (int level = 0; level < 4 && cast_down({l.x + dx * s / len, y, l.z + dz * s / len}, h); ++level) {
-            const bool ok = paved(road) ? paved(h.material) : int(h.material) == road;
+            const bool ok = (paved(road) ? paved(h.material) : int(h.material) == road) && (!exclude_pits || !(h.flags & 1));
             if (ok && (!on || std::fabs(h.point.y - near.y) < std::fabs(hit_y - near.y))) on = true, hit_y = h.point.y;
             y = h.point.y - 0.5f;
         }

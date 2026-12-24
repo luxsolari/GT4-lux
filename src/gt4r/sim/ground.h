@@ -70,8 +70,8 @@ public:
     void gate_at(float v, Vec3& left, Vec3& right) const;
     // The middle of the stretch of road surface (triangles of material `road` or of a paved material
     // when `road` is paved) across the gate at distance v that is nearest to `near`. False when the
-    // gate crosses no such surface.
-    bool road_middle(float v, int road, const Vec3& near, Vec3& middle, float* width = nullptr) const;
+    // gate crosses no such surface. `exclude_pits`: use only the race track for overflow standing-grid places.
+    bool road_middle(float v, int road, const Vec3& near, Vec3& middle, float* width = nullptr, bool exclude_pits = false) const;
 
     // The nearest wall segment within `reach` of p, in the horizontal plane: the closest point on
     // it and the unit normal from the wall towards p. False when none is that near.

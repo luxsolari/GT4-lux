@@ -417,14 +417,15 @@ private:
         r.choice("Format", {"Single races", "Championship"}, ed_.championship ? 1 : 0, [this](size_t i) { ed_.championship = i == 1, dirty_ = true; });
         r.action("Car rules", rules_summary(), "which cars may enter", [this] { open(Page::Rules); });
         r.action("Prizes", money(ed_.prizes[0]) + " for 1st", "the prize money and a prize car", [this] { open(Page::Prizes); });
-        r.action("Opponents", count_of(ed_.field.size(), "car", "cars"),
-                 ed_.championship ? "the cars of the championship's field" : "the cars a race without its own lineup draws from",
+        r.action("Opponent pool", count_of(ed_.field.size(), "candidate", "candidates"),
+                 "possible opponents; each race's Racing you setting chooses how many enter",
                  [this] { open(Page::Pool, -1); });
         r.heading("Races");
         for (size_t k = 0; k < ed_.races.size(); ++k) {
             const ModEventRace& race = ed_.races[k];
             const bool own = !ed_.championship && !race.opponents.empty();
-            r.action("Race " + std::to_string(k + 1), course_name(race.course) + ", " + count_of(size_t(race.laps), "lap", "laps") + (own ? ", own cars" : ""),
+            r.action("Race " + std::to_string(k + 1), course_name(race.course) + ", " + count_of(size_t(race.laps), "lap", "laps") +
+                     ", " + count_of(size_t(racing_you(race) + 1), "car", "cars") + (own ? ", own pool" : ""),
                      "its course, laps and opponents", [this, k] { open(Page::Race, int(k)); });
         }
         if (int(ed_.races.size()) < ModEventDef::kMaxRaces)
@@ -490,13 +491,14 @@ private:
                 dirty_ = true;
             });
             if (!race.opponents.empty())
-                r.action("Its cars", count_of(race.opponents.size(), "car", "cars"), "the cars this race draws from", [this, k] { open(Page::Pool, k); });
+                r.action("Its pool", count_of(race.opponents.size(), "candidate", "candidates"), "possible opponents, not the number on the grid", [this, k] { open(Page::Pool, k); });
         }
         {
             const int most = course_room(race.course), now = racing_you(race);
             std::vector<std::string> counts{"None"};
-            for (int n = 1; n <= most; ++n) counts.push_back(count_of(size_t(n), "car", "cars"));
+            for (int n = 1; n <= most; ++n) counts.push_back(count_of(size_t(n), "opponent", "opponents"));
             r.choice("Racing you", counts, size_t(now), [&race, this](size_t i) { race.cars = int(i), dirty_ = true; });
+            r.info("Total field", count_of(size_t(now + 1), "car", "cars") + " including you");
         }
         r.choice("Start", {"The course's", "Standing", "Rolling"}, size_t(std::clamp(race.start, -1, 1) + 1),
                  [&race, this](size_t i) { race.start = int(i) - 1, dirty_ = true; });

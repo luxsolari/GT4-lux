@@ -49,11 +49,9 @@ int reward_preview_field(Database& d, const std::string& label, ByteSpan row) {
         return race::reward_field(int(g.quick_work->rows.size()));
     if (g.suspended && label == g.series.label && !g.series.entrants.empty())
         return race::reward_field(int(g.series.entrants.size()));
-    // Created events own their field; ordinary events use the host's GT field setting.
-    int selected = d.db->mod_events().rules(label) ? original : g.default_race_field_size;
-    if (selected <= 0) selected = original;
+    // Before entry, each event previews its category-sized field, subject to the course's capacity.
     const ByteSpan course = d.row("COURSE", d.label(u64(r32(row, 0)) | u64(r32(row, 4)) << 32));
-    return race::selected_field(selected, course.size() > 0x11 ? course[0x11] : original);
+    return race::selected_field(d.db->event_field(label, original), course.size() > 0x11 ? course[0x11] : original);
 }
 
 s64 balanced_prize(ByteSpan row, int field, int place) {
@@ -115,7 +113,10 @@ void install_race_classes(GameNatives& n, script::Module& menu) {
         race->property("gold_time", medal(0x76, 0x1A));
         race->property("silver_time", medal(0x78, 0x1C));
         race->property("bronze_time", medal(0x7A, 0x1E));
-        race->property("entry_num", [row] { return number(r8(row(), 0x3E)); });
+        race->property("entry_num", [row, np, found] {
+            const int original = r8(row(), 0x3E);
+            return number(np->db().db ? np->db().db->event_field(found, original) : original);
+        });
         race->property("course_code", [row, np] {
             const ByteSpan r = row();
             return r.size() >= 8 ? text(np->db().label(u64(r32(r, 0)) | u64(r32(r, 4)) << 32)) : text("");

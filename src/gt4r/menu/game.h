@@ -237,7 +237,6 @@ struct GameState {
     std::vector<std::string> menu_stack; // menuPush / menuPop / menuRef
 
     RaceRequest race; // the race being set up
-    int default_race_field_size = 0; // host GT setting for reward previews; not part of the console save
 
     // The music's play lists (the program's MPlayList, 0x437E50 .. 0x4382B0; the option object's
     // `bgm_playlist`, the races' music, and `slide_playlist`; saved in the option block,

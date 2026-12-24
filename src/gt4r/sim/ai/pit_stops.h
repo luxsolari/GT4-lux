@@ -135,6 +135,7 @@ public:
     // The stops each car made (0x35AD10: cond + 0xD9E4 + 2 i) and the record of its last four, newest first (cond + 0xD9F0 +
     // 8 i: the lap of the stop, 0x343B50; + 0xDA20 + 8 i: the tires fitted, front and rear, -1 none).
     int stops(size_t i) const { return stops_[i]; }
+    int box_count() const { return box_count_; }
     struct StopRecord {
         int lap = 0;
         int front = -1, rear = -1;
@@ -145,8 +146,10 @@ public:
     bool in_stretch(size_t car, float lap) const;
 
 private:
+    void reserve_box(size_t car, const Session& session, const Field& field, bool entering = false);
     PitFlow flow_;
     PitLine line_;
+    int box_count_ = 0; // setup-derived, like line_: rebuilt from course and field size on resume
     PitHooks hooks_;
     PitRace race_;
     StepRate rate_ = StepRate::current(); // (the race's, as it was set up)

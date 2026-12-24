@@ -32,16 +32,20 @@ const StartRace& StartCourse::set_race(Conductor conductor, std::span<const u8> 
 }
 
 bool StartCourse::may_need_lines(size_t cars) const {
+    if (cars > road_->grid.size()) return true; // overflow standing-grid headings follow the driving arcs
     if (race_.conductor == Conductor::Other) return false;
     for (size_t i = 0; i < cars; ++i)
         if (const CarStart s = car_start(race_.row, race_.conductor, i, 0); s.on_line() || s.speed > 0) return true;
     return false;
 }
 
-void StartCourse::add_lines(const course::AiData& data, const sim::ai::Tables& tables) {
-    if (lines_) return;
-    ground_ = std::make_unique<sim::RoadGround>(*road_);
-    lines_ = std::make_unique<sim::ai::CourseLines>(data, *ground_, tables);
+void StartCourse::add_lines(const course::AiData& data, const sim::ai::Tables& tables, size_t field_size) {
+    if (lines_ && field_size_ == field_size) return;
+    auto ground = std::make_unique<sim::RoadGround>(*road_);
+    auto lines = std::make_unique<sim::ai::CourseLines>(data, *ground, tables, field_size);
+    ground_ = std::move(ground);
+    lines_ = std::move(lines);
+    field_size_ = field_size;
     race_.lines = lines_.get();
 }
 
@@ -79,11 +83,11 @@ PlannedStart plan_start(const StartRace& r, size_t car, int grid_place, std::opt
         }
         p.start.kind = 0; // (no line: the grid)
     }
-    // A pit start (kinds 6 and 7, 0x363B10 by 0x46BEC0): the car in its box, the stop line's point 8 less its index, facing the
-    // box's heading; without the line (or the point) its grid place.
+    // A pit start (kinds 6 and 7, 0x363B10 by 0x46BEC0): the car in its service box, facing
+    // the box's heading. Expanded fields use their generated service slots; without one, its grid place.
     if ((p.start.kind == 6 || p.start.kind == 7) && r.lines) {
         sim::ai::CourseLines::StartPlace at;
-        if (r.lines->box_place(8 - int(car), at)) {
+        if (r.lines->box_place(r.lines->box_for_place(int(car)), at)) {
             sim::Entry::LineStart l;
             l.kind = p.start.kind, l.x = at.x, l.y = at.y, l.z = at.h, l.heading = at.heading, l.hint = at.hint;
             p.line = std::move(l);

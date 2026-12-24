@@ -113,6 +113,7 @@ TEST(ai_disc_grid_drawn_as_the_original) {
     // paint 3, 106 S16 in 4, xB in 2, Polo GTI in 0, 147 Twinspark in 5, the generator's word then 0x9FD59BA6 (30 draws on).
     menu::RaceRequest req;
     req.race = "am_sunday_0001", req.car = "panda_super_ie_90", req.paint = 2;
+    req.field_size = 6; // pin the original six-car reference draw, independently of career balancing
     sim::ai::RaceRandom r;
     const std::vector<sim::ai::GridEntry> grid = sim::ai::grid_for(events, req, r);
     const std::vector<sim::Equipment> eq = sim::ai::grid_equipment(db, program, events, grid, r);
@@ -238,6 +239,7 @@ TEST(ai_disc_spec_ii_grid_drawn_as_the_original) {
     // records (read from the original's memory) have the paints 6, 3, 2, 3, 1 and the numbers 80, 10, 93, 43, 16.
     menu::RaceRequest q;
     q.sequence = "solo_event", q.race = "am_mr_0001", q.car = "nsx_r_02", q.paint = 0;
+    q.field_size = 6; // PCSX2's reference field, rather than the category's expanded grid
     CHECK(run(q, 0x22222222u, grid) == 0x29CF3742u);
     const char* mr[] = {"opel_speedster_00", "mr2_gts_97", "clio_sport_v6_00", "vauxhall_vx220_00", "esprit_turbo_hc_87", "nsx_r_02"};
     CHECK(grid.size() == 6);
@@ -246,7 +248,7 @@ TEST(ai_disc_spec_ii_grid_drawn_as_the_original) {
     for (size_t i = 0; i < 5 && i < built.size(); ++i) CHECK(built[i].b(0x18) == paints[i] && built[i].b(sim::Equipment::PlaceNumber) == numbers[i]);
     // The map's Event Synthesizer (eventgen_0000, no pool) at Circuit de la Sarthe with the Ford GT '05 from 0x12345678: the
     // scripts' five opponents, the word then 0x27D4C1F2 (five places drawn from nothing, five numbered).
-    q.race = "eventgen_0000", q.course = "sarthe", q.car = "ford_gt_05";
+    q.race = "eventgen_0000", q.course = "sarthe", q.car = "ford_gt_05", q.field_size = 0;
     q.entries = {"ford_gt_05", "viper_gts_99", "zonda_c12_00", "ctr_87", "zonda_c12s_00", "slr_mclaren_03"};
     q.entry_paints = {0, 1, 0, 2, 0, 3};
     q.overwrite_enemy_num = 5;

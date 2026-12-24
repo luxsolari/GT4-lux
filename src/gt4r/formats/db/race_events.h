@@ -21,7 +21,7 @@ struct RaceEvent {
     u32 course_id = 0;          // +0x00 the COURSE row (+0x04: its table, 34)
     std::string course;         // its label: crs/<course>
     int laps = 0;               // +0x43
-    int grid = 0;               // +0x3E the cars on the grid, the player's included
+    int grid = 0;               // category-sized field, else +0x3E; bytes keeps the authored count
     u8 x44 = 0;                 // +0x44 (the race keeps it with the laps) ❓
     int time_limit = 0;         // +0x18 u16 (getLimitTime) ❓ unit
     // +0x76 / +0x78 / +0x7A minutes, +0x77 / +0x79 / +0x7B seconds, +0x1A / +0x1C / +0x1E u16 milliseconds: the gold,

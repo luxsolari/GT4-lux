@@ -15,6 +15,7 @@ namespace gt4r::menu {
 
 class Runtime;
 struct GameState;
+struct LiveWidget;
 
 // A row of the grid table: before a race by grid place, after one by finishing place.
 struct QuickRow {
@@ -56,6 +57,9 @@ struct QuickWork {
         set("playerGridNumber", s32(player));
     }
 };
+
+// Extend the event/championship award page's ordinal and model tables before its script runs.
+void prepare_prize_page(Runtime& rt, LiveWidget& page);
 
 // The player's car's line of the time trial's and free run's pages (0x112E78, 0x117718): its
 // drivetrain (FR, FF, 4WD, MR, RR), category (GENERIC_CAR +0x11 % 100: normal, racing, tuning,

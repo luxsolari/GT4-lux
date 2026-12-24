@@ -8,6 +8,7 @@
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/sim/ai/entrant.h"
 #include "gt4r/sim/ai/grid.h"
+#include "gt4r/race/field_size.h"
 #include "gt4r/sim/ai/run.h"
 #include "gt4r/sim/car_spec.h"
 
@@ -65,7 +66,11 @@ TEST(disc_every_event_can_be_raced) {
             const std::vector<db::Opponent> pool = events.pool(*e);
             // (the free run's and the photo drive's rows have neither a course nor opponents: the player's choice)
             if (!championship && at->second == 0 && !(e->course.empty() && pool.empty())) problem(label, "no course " + e->course);
-            if (!championship && at->second && size_t(e->grid) > at->second) problem(label, std::to_string(e->grid) + " cars for " + std::to_string(at->second) + " places at " + e->course);
+            // Authored places must fit the disc grid; category expansion uses the generated road-following slots.
+            if (!championship && at->second && size_t(e->bytes[0x3E]) > at->second)
+                problem(label, std::to_string(e->bytes[0x3E]) + " authored cars for " + std::to_string(at->second) + " places at " + e->course);
+            if (!championship && at->second && e->grid > race::field_capacity(events.course_cars(e->course)))
+                problem(label, "expanded field exceeds course capacity");
             pools += !pool.empty();
             for (const db::Opponent& o : pool) {
                 sim::Equipment eq;

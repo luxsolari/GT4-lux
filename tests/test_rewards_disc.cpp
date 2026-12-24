@@ -12,15 +12,72 @@ std::array<s64, 6> prizes_of(ByteSpan row) {
     return values;
 }
 
-menu::RaceResult result32(const std::string& code, int place) {
+menu::RaceResult field_result(const std::string& code, int count, int place) {
     menu::RaceResult r;
     r.race = code, r.course = "tsukuba", r.finished = true, r.place = place, r.score = place == 0 ? 139 : 0;
     r.time_ms = 123000, r.best_lap_ms = 60000;
-    for (int i = 0, other = 1; i < 32; ++i)
+    for (int i = 0, other = 1; i < count; ++i)
         r.order.push_back({i == place ? 0 : other++, "ka_01", 0, true, u32(120000 + i * 1000)});
     return r;
 }
 
+menu::RaceResult result32(const std::string& code, int place) { return field_result(code, 32, place); }
+
+}
+
+TEST(field_rewards_prize_page_actual_place_disc) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC");
+    struct Finish { int count, place; const char* ordinal; };
+    for (bool championship : {false, true})
+    for (const Finish finish : {Finish{6, 0, "1st"}, {6, 5, "6th"}, {7, 6, "7th"}, {22, 12, "13th"},
+                                {32, 10, "11th"}, {32, 11, "12th"}, {32, 20, "21st"}, {32, 21, "22nd"},
+                                {32, 22, "23rd"}, {32, 30, "31st"}, {32, 31, "32nd"}}) {
+        Flow f(*disc);
+        f.rt->boot();
+        auto& g = f.rt->game();
+        auto& db = menu::natives_of(*f.rt)->db();
+        menu::RaceRequest request;
+        request.sequence = championship ? "championship" : "solo_event";
+        request.race = championship ? "pr_tuning_0500" : "am_sunday_0001";
+        request.course = "mini", request.car = "ka_01", request.laps = 2;
+        g.race = request;
+        menu::start_quick_work(*f.rt, request);
+        Sequence q(f, request);
+        q.fill(finish.count);
+        g.during_quick_menu = true;
+        auto result = field_result(championship ? "pr_tuning_0501" : request.race, finish.count, finish.place);
+        result.course = request.course;
+        if (championship) result.kind = menu::RaceResult::Kind::Championship, result.series = request.race;
+        const auto row = db.row("RACE", result.race);
+        const s64 expected = race::field_prize(prizes_of(row), finish.count, race::original_reward_field(row), finish.place);
+        const s64 money = g.money, total = g.total_prize_money;
+        CHECK(q.ran(result) == expected);
+        CHECK(q.work().get("playerGridNumber") == finish.place);
+        f.rt->start_project(q.project);
+        f.rt->settle();
+        CHECK(f.page() == "PrizeRoot");
+        const auto page = f.rt->current_page();
+        const auto info = page && page->child("Info") ? page->child("Info")->child("label") : nullptr;
+        const std::string label = info ? info->data.text("text") : "";
+        if (f.rt->region() == "us") CHECK(label.find(finish.ordinal) != std::string::npos);
+        if (test::spec_ii(*disc)) CHECK(f.text_of("rank") == std::to_string(finish.place + 1));
+        auto& vm = f.rt->vm();
+        const auto work = vm.call(vm.lookup("main::menu::MQuickWork"), {});
+        CHECK(vm.attribute(work, "playerGridNumber").i == finish.place);
+        CHECK(page && vm.lookup(page->path() + "::prize_amount").i == expected);
+        for (int i = 0; i < 8000 && f.page() == "PrizeRoot" && f.focus() != "OK"; ++i) f.rt->update();
+        std::printf("  %s P%d/%d: %s; wallet +%lld; career +%lld\n", request.sequence.c_str(),
+                    finish.place + 1, finish.count, label.c_str(),
+                    static_cast<long long>(g.money - money), static_cast<long long>(g.total_prize_money - total));
+        CHECK(f.focus() == "OK" && g.money == money + expected && g.total_prize_money == total + expected);
+        f.frames(120);
+        CHECK(f.page() == "PrizeRoot" && g.money == money + expected);
+        f.press({menu::Key::Accept});
+        CHECK(f.page() != "PrizeRoot" && g.money == money + expected);
+        CHECK(vm.attribute(work, "playerGridNumber").i == std::min(finish.place, 5));
+        CHECK(f.clean());
+    }
 }
 
 TEST(field_rewards_native_results_disc) {
@@ -47,14 +104,16 @@ TEST(field_rewards_native_results_disc) {
         CHECK(q.work().get("prize") == expected && g.total_prize_money == total + expected);
         CHECK(q.work().rows.size() == 32 && q.work().get("playerGridNumber") == position);
     }
-    // Prospective event prizes reflect the configured field, even before the race has been created.
-    g.during_quick_menu = false, g.default_race_field_size = 32;
+    // Prospective prizes use the event's category field, not the preceding expanded race.
+    g.during_quick_menu = false;
     auto& vm = f.rt->vm();
     const script::Value arg[] = {script::Value::string(request.race)};
     const auto event = vm.call(vm.lookup("main::menu::MRaceData"), arg);
-    for (int p : {0, 15, 31}) {
+    for (int p : {0, 5, 15, 31}) {
         const script::Value place[] = {script::Value::integer(p)};
-        CHECK(vm.call(vm.attribute(event, "getPrize"), place).i == race::field_prize(prizes, 32, race::original_reward_field(row), p));
+        const int original = race::original_reward_field(row);
+        const int field = db.db->event_field(request.race, original);
+        CHECK(vm.call(vm.attribute(event, "getPrize"), place).i == race::field_prize(prizes, field, original, p));
     }
     // The actual native prize animation pays the enlarged winning prize into the wallet.
     q.fill(32);

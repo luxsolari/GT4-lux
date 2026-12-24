@@ -8,9 +8,11 @@
 // event of the lists, so those functions run with the mods' events taken off the lists and put back after.
 
 #include "gt4r/formats/db/mod_events.h"
+#include "gt4r/formats/db/race_events.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/prize_roulette.h"
 #include "gt4r/menu/runtime_internal.h"
+#include "gt4r/race/opponent_class.h"
 
 #include <algorithm>
 #include <set>
@@ -118,13 +120,52 @@ void add_prize_cars(GameNatives& n, Runtime& rt) {
 
 } // namespace
 
+// Spec II asks for a static, semicolon-separated list for the series. Created events have no
+// such disc file: describe the selected race's pool, using the entering car for relative rules.
+std::optional<Bytes> mod_event_opponents_file(GameNatives& n, const std::string& path) {
+    constexpr std::string_view prefix = "textdata/raw/TypicalOpponents/";
+    if (!path.starts_with(prefix) || !n.database->db) return std::nullopt;
+    Database& d = n.db();
+    const auto& mods = d.db->mod_events();
+    const auto* series = mods.series_of(path.substr(prefix.size()) + "_0000");
+    if (!series || series->races.empty()) return std::nullopt;
+    auto& vm = n.rt.vm();
+    const Value focused = vm.lookup("GTmodeProject::EventCourseRoot::last_focus_race_widget");
+    const std::string selected = vm.attribute(focused, "racecode").to_string();
+    const std::string race = std::find(series->races.begin(), series->races.end(), selected) != series->races.end()
+                                 ? selected : series->races.front();
+    db::RaceEvents events(*d.db, n.rt.reader());
+    const auto event = events.event(race);
+    std::vector<std::string> cars;
+    std::string message;
+    if (event && event->grid <= 1) message = "No opponents in this race.";
+    else if (const auto* rules = mods.rules(race); rules && rules->opponent_cars) {
+        const auto& game = n.state();
+        if (game.riding_car >= 0 && size_t(game.riding_car) < game.garage.size())
+            cars = race::event_opponent_pool(*d.db, d.program, game.garage[size_t(game.riding_car)].car, rules->opponent_cars);
+        else message = "Enter a car to preview its opponents.";
+    } else if (event) {
+        for (const auto& opponent : events.pool(*event))
+            if (std::find(cars.begin(), cars.end(), opponent.car) == cars.end()) cars.push_back(opponent.car);
+    }
+    for (const auto& label : cars) {
+        if (!message.empty()) message += ';';
+        const auto* car = d.car(label);
+        std::string name = car && !car->name.empty() ? car->name : label;
+        std::replace(name.begin(), name.end(), ';', ','); // a name must not become another list entry
+        message += name;
+    }
+    if (message.empty()) message = "No opponents available.";
+    return Bytes(message.begin(), message.end());
+}
+
 void add_mod_events_to_lists(GameNatives& n, const std::shared_ptr<Module>&) {
     Database& d = n.db();
     if (!d.db || d.db->prologue() || !d.rt) return;
     Runtime& rt = *d.rt;
     for (const db::ModEventSeries& s : d.db->mod_events().series()) {
         rt.add_text("EventName", s.series, s.title);
-        if (!s.description.empty()) rt.add_text("EventInfo", s.series, s.description);
+        rt.add_text("EventInfo", s.series, s.description.empty() ? "Custom event." : s.description);
     }
     add_prize_cars(n, rt);
     add_prize_roulette(n, rt);

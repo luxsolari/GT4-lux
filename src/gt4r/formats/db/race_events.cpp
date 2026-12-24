@@ -54,7 +54,7 @@ std::optional<RaceEvent> RaceEvents::event(u32 id) const {
     e.bytes.assign(r.begin(), r.end());
     e.course_id = rd32(r, 0x00);
     e.course = label_of(*db_, "COURSE", e.course_id);
-    e.laps = r[0x43], e.grid = r[0x3E], e.x44 = r[0x44];
+    e.laps = r[0x43], e.grid = db_->event_field(e.label, r[0x3E]), e.x44 = r[0x44];
     e.time_limit = rd16(r, 0x18);
     for (size_t k = 0; k < 3; ++k) {
         const u32 ms = u32(r[0x76 + 2 * k]) * 60000u + u32(r[0x77 + 2 * k]) * 1000u + rd16(r, 0x1A + 2 * k);

@@ -135,8 +135,8 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    *Opponents' cars* (Any, Same class, Same model) is the rule for *Fill the grid like Arcade* and for the cars a row's
    arrows step through: Same class keeps to cars of your car's kind (race car or road car) within a few points of its
    rating (at least the twelve nearest), Same model to your car's model (`opponent_cars` any, class, model).
-   *Qualifying* runs Gran Turismo 4's Free Qualify on the course before the race: drive as many laps as you like, then
-   Exit in the pause menu; the grid is set by everyone's best lap (`qualifying` on, off).
+   *Qualifying* selects a neutral initial grid. The pre-race page opens first: choose its Qualifying button to drive
+   as many laps as you like, then Exit in the pause menu to set the grid by best laps, or choose Start to race without qualifying.
    *Tires* opens its own page: *Your tires* (Arcade's choice, Comfort, Sports Hard to Soft, Racing Super Hard to Super
    Soft; the dirt and snow courses keep their own), *Opponents' tires* (the same as yours, or each car its own: Racing
    Hard on race cars, Sports Medium on road cars) and *Tire wear* (Off; On, about as much as Gran Turismo mode's events;
@@ -161,17 +161,45 @@ Arcade's native **Driving Options** popup, after choosing the car and paint, con
 
 - **Field size**: total cars including you, up to 32.
 - **Tire wear** and **Fuel consumption**: independent Original, Off, 0.5x, 1x, 2x, 3x, 5x or 10x rates.
-- **Qualifying**: On starts Free Qualify before the race. Exit qualifying to return to the race menu;
-  the native timing-board button lets you qualify again. Off hides that button.
+- **Qualifying**: On exposes the native timing-board button on the pre-race page. Choose that button to qualify,
+  or Start to race with the displayed grid. Exit qualifying to return to the same page. Off hides the button.
 - **Start position**: Last, Pole or Random. With qualifying on it is disabled and reads “By qualifying”.
 
 These choices are remembered independently under `[arcade]` in `config.ini` (`field_size`, `qualifying`,
 `place`); defaults are six cars, qualifying off and last place. With one car, qualifying and position are disabled.
-**Settings → Views & replays → GT Mode field size** selects the total cars (1–32) for the next ordinary
-Gran Turismo event, championship or practice race. “Event's original field” retains its normal count.
+Gran Turismo career events use category-sized fields, including the player:
+
+| Category | Total cars |
+| --- | --- |
+| Beginner | 8–10 |
+| Professional | 16 |
+| Extreme | 24 |
+| Endurance | 32 |
+| National (Japanese, American, European) | 10–20 |
+| One-make | 10 |
+
+Categories follow the disc's actual event lists, including events moved between halls by Spec II.
+Beginner events start at 8 cars, rise to 9 at B license or 90% AI corner pace, and to 10 at A license
+or 95% pace. National events start at 10, add two cars per license tier (B/A/IB/IA/S), plus one for
+AI corner pace above 95% or two at 100%, capped at 20. The strongest round sets the whole event's
+field, keeping championship counts consistent. On Spec II, Sunday Cup has 8; FF/FR/4WD have 9;
+MR and Lightweight K-Car have 10. National examples: 1000 Miles! 10, Japan Championship 15,
+GT300 18, GT500 and DTM 20.
+
+The former global GT field-size override has been removed; old `[races] field_size` values are ignored.
 Full six-car circuits can expand to 32; single-car and two-car layouts retain their own capacity.
 Custom race grids and an already-kept championship retain their chosen entrants. Created events use
-their own opponent count.
+their own opponent count. Rally, license and mission fields retain their original rules.
+Reward scaling still uses the original event count as its baseline.
+
+Extra standing-grid places follow the road behind the native grid, including the preceding bend;
+they avoid pit-lane surfaces and take their headings from the course's authored driving arcs.
+Cars starting on a bend use normal corner look-ahead during launch.
+On courses with pit service, fields above six cars get **ceil(field size / 2)** service slots:
+7–8 cars get 4, 26 get 13, and 31–32 get 16. Fields of six or fewer retain the native boxes.
+The generated positions follow the pit corridor and are checked for ground and separation; crew positions
+follow their assigned slots. When those slots are occupied, cars queue and take a free slot in queue order.
+Waiting does not count as tire or fuel service.
 
 The Event Creator's **Racing you** is the active opponent count, up to 31. The opponent list is a pool,
 not a count: a pool of 25 cars with “Racing you: 5” still races five opponents.
@@ -182,7 +210,9 @@ matching and road/racing category. A championship keeps its first generated line
 
 Each created race can enable **Qualifying**, including single-race events. **Your place** offers Last, Pole
 and Random; it is disabled while qualifying is enabled. Qualifying uses a neutral initial grid and its lap
-times determine the race grid. Exit from the qualifying run returns to the race menu. The ordinary
+times determine the race grid. **Entry always opens the pre-race screen first**, including subsequent
+championship rounds: choose Start to skip qualifying or the Qualifying button to run it.
+Exit from the qualifying run returns to the race menu. The ordinary
 GT pre-race action row also offers the native **Qualifying** timing-board button, so the event
 need not be a championship. It uses the normal controller focus and mouse/tap activation.
 Custom race likewise offers Random after the numbered starting positions, and shows “By qualifying” when
@@ -505,10 +535,10 @@ why one is not in the game, and what of its file this game does otherwise.
 
 - **The event**: `title`, `description` (the event's page), `picture` (its banner, 640 x 285 shown), `icon` (its ticket on
   the hall's page, 296 x 132 shown), `prizes` (credits by place), `bonus`, `points` (a championship's points by place; the
-  game's 10, 6, 4, 3, 2, 1 without them) and `base` (a race of the disc whose rules fill what the file leaves out; without
+  automatic top-half scoring without them) and `base` (a race of the disc whose rules fill what the file leaves out; without
   one, the Clubman Cup in Professional, GT All Stars in Extreme, in Endurance and Rally the disc's first race of the hall run
   over a number of laps (Grand Valley 300 km and Citta d'Aria's first rally race on the US disc), and the Sunday Cup
-  elsewhere). Without a `picture`, the event's flyer is its base race's. There is no
+  elsewhere). Without a `picture`, the event gets a neutral banner with its own title, rather than the base race's branding. There is no
   entry fee, as for the game's own events. `prize_cars`: one to four cars, each `label` or `label:paint`
   (without a paint, a random one), given on the map's present page. One car is given as the game's own events' cars are:
   on every win of a championship, once for single races. Two to four go to Gran Turismo 3's roulette, which this game's
@@ -530,12 +560,14 @@ why one is not in the game, and what of its file this game does otherwise.
   computer, port polish, engine balancing, displacement, clutch, flywheel, carbon driveshaft, transmission, limited-slip,
   weight reduction, racing brakes, brake controller, ASM (`sms_on`), TCS, and tires (GT3 Revisited's grades, or this game's
   `tir_n1` to `tir_r5`, `tir_dirt`, `tir_snow`); a part the car cannot take is left as it was. Without any opponent
-  found, the base race's opponents race.
+  found, the base race's opponents race. Spec II's **View Typical Opponents** also works for created events: it shows
+  the selected race's candidate models, or candidates based on the car you enter with for Same car/Same class rules.
+  Repeated models appear once; this is a pool preview, not a prediction of the randomly drawn grid.
 - **`[race1]` to `[race10]`**: `course` (a course label of this disc), `laps`, `time_limit` (minutes, up to 1440: the
   race runs until the time is over, then ends as the leader next crosses the line, and its laps are not used; as the
   game's timed endurance races, fuel and tire wear count where the course counts fuel), `cars` (the opponents it draws, 0 to 31: `0` races
   you alone; omitted retains five opponents), `opponent_cars` (`listed`, `model`, `class`: the supplied pool, the entering player's car,
-  or its stock performance class), `qualifying = on` (Free Qualify before this race), `place = random`
+  or its stock performance class), `qualifying = on` (neutral grid, with Free Qualify chosen on the pre-race page), `place = random`
   (draw a starting position when qualifying is off), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
   Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
   courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
@@ -549,10 +581,11 @@ results and prize cars given are saved with the game, in a file beside the save 
 `mods/my_events/`: one `events/<name>.ini` each, with the banner in `pictures/<name>.png` and the ticket in
 `pictures/<name>_icon.png`. It offers what the open disc has: its courses, its cars (mod cars too), each car as sold, as
 one of Gran Turismo mode's races fields it ("As in Sunday Cup") or tuned with the tune shops' parts that fit it, and each
-race's room for opponents (none, or at most five). An event's page has its title, description, banner and ticket (any PNG,
+race's room for opponents (none, or up to 31 on full circuits). An event's page has its title, description, banner and ticket (any PNG,
 cropped to fit), its hall, single races or a championship, its car rules (license, type, drivetrain, engine, tires (the course's by default), country,
 power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
-its races. A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
+its races. **Opponent pool** counts candidates; **Racing you** sets the active opponents, and **Total field** includes you.
+A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
 the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is
 made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
