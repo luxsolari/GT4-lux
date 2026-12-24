@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-24 — Investigate a separate PS2 Spec II image
+
+- User requested the offline fork changes, including 32 cars, in a separate image for original PS2 hardware. This is blocked at the native-engine backport; no modified/32-car ISO was produced.
+- Prepared the public GPL-3.0 Spec II script source at `%LOCALAPPDATA%/Temp/opencode/gt4-ps2-native-work/OpenAdhoc-GT4SpecII`, commit `a0f6fde67e7a341e687aa74aae46ed234f849bf4`, with a separate research journal. Source-to-1.10 binary matching remains unverified.
+- Checked actual script/native boundaries: native course limits and entry setters, six grid widgets in championship pages, six-entry original championship saves. Public retail decompilation confirms six-entry championship initialization and six-element ranking buffers; its addresses were not treated as Spec II patch addresses. The host C++ expansion and PC companion-save mechanism cannot simply be included in an ISO.
+- Created `E:\Console games\GT4-lux-PS2\GT4 Spec II 1.10 - BASELINE UNMODIFIED.iso`, 3,683,418,112 bytes. Source hash before copying, copy hash, and source hash afterward all matched SHA-256 `6A3484B9672C10A92154ECEE6FAA5BBCFD4ED8CD538D8283E429C3FE6E1704B2`. The original ISO was not changed.
+- Reviewed native script/hook and ISO/volume tooling documentation. No executable decryption or rebuilding was performed. No online changes were ported. No PS2 boot/performance test was possible with the current setup.
+- Open: an implemented native 32-entry engine, UI, replay and save conversion, matched to Spec II 1.10, followed by PS2 testing. Ruled out a count-only patch or labeling the baseline as a modified build. PC gameplay code is untouched; this log is the only change in the PC repository.
+
 ## 2026-12-24 — Move development to GT4-lux and synchronize upstream
 
 - Repointed local `origin` to `https://github.com/luxsolari/GT4-lux.git`; retained `https://github.com/matt-pulsipher/GT4-revisited.git` as `upstream`. Local push default and GitHub CLI default now use the fork. `32car-ui` tracks `origin/32car-ui`; local `master` tracks `origin/master`.
