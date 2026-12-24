@@ -1,5 +1,15 @@
 # Journal
 
+## 2026-12-23 — First full-field UI pass on `32car-ui`
+
+- Branched from `32car` at `baeeaa83`. User confirmed the corrected 32-car Quick race runs in their manual test.
+- Added a full-field pre/post-race viewer and native finish table in `src/gt4r/app/screen_race.cpp`. Twelve visible rows, true positions, player highlight, Up/Down and L1/R1 navigation, mouse wheel. The viewer opens automatically and returns to the original action menu; Select reopens it. Results use the race result board's formatted times/gaps where available.
+- Verified Release compilation/link to `build/Release/gt4r-ui.exe`. Standard link was blocked by the user's running `gt4r.exe`. MSBuild alternate TargetName linked; its original post-build command checked the old filename and failed, so reran `CheckBuildInfo.cmake` explicitly against `gt4r-ui.exe` with the generated metadata and both original notice hashes; passed. Final alternate link disabled only the misdirected post-build invocation and repeated that explicit check successfully.
+- Spec II isolated headless runs exited 0: 32-car grid, first/last page navigation, return to action menu and reopen; 32-car timed race advanced 10,000 steps to finish and displayed player eighth with gaps; six-car comparison displayed original GT4 menu. Screenshots under `%LOCALAPPDATA%/Temp/opencode/`: `grid32.png`, `grid-first.png`, `grid-last.png`, `legacy-menu.png`, `grid-reopen.png`, `results32.png`, `grid6-ui.png`. Visually inspected grid, first page, results and six-car comparison. Final build also hides the original menu underneath the full-field viewer.
+- Open: B-spec monitor still has six rows/letters; visual styling is a native prototype, not a reconstruction of GT4's animated rows. Original action menu still uses its six-row summary. Mouse-wheel behavior compiled but not interactively exercised; mouse/touch row buttons and localization remain. Extended championships/save layout are not implemented.
+- Ruled out expanding the disc movie row count alone: fixed sprites and menu scripts need navigation and rank remapping too. This pass reads the full race data instead of the truncated QuickWork projection.
+- Files: `src/gt4r/app/screen_race.cpp`, `docs/PLAYING.md`.
+
 ## 2026-12-23 — Custom race 32-car grid cap fix
 
 - Fix: `sim::ai::grid_places` for `single_race`/`practice` now uses `request.max_entry` when set instead of `min(e.grid, request.max_entry)`. The custom race's event row is `sample_entry_6` (grid 6), so the cap truncated the 31 scripted opponents to 5; the race showed only 6 cars.

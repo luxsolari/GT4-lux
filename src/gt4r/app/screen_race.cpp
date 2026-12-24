@@ -6024,7 +6024,11 @@ public:
             // The results page (the game's results movie, else a plain page): leaving it ends the run.
             if (!result_ && !result_tried_) open_results(app);
             bool leave = false;
-            if (result_) {
+            if (large_field()) {
+                race_->board().follow(race_->flow());
+                move_field_cursor(m);
+                leave = m.pressed(PadButton::Cross) && !online_;
+            } else if (result_) {
                 race_->board().follow(race_->flow());
                 if (m.vertical()) result_->key(m.vertical() < 0 ? 0x26 : 0x28);
                 if (prologue_license_ && license_page()) { // (its RETRY and EXIT side by side; a letter of the name taken back)
@@ -6224,6 +6228,11 @@ public:
     // Another window in front: the player's input stops coming, so the race he drives waits (with the motors and the wheel
     // still), unless his controllers are read in the background.
     void on_event(App& app, const SDL_Event& e) override {
+        if (e.type == SDL_EVENT_MOUSE_WHEEL && large_field() && ((quick_ && field_open_ && !option_) || results_shown())) {
+            const float wheel = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
+            field_cursor_ = std::clamp(field_cursor_ - int(std::lround(wheel * 3)), 0, int(race_->car_count()) - 1);
+            return;
+        }
         if (editor_) { // the camera editor takes the pointer (and the race never pauses)
             if (race_) editor_->event(e, editor_scene());
             return;
@@ -6357,8 +6366,12 @@ public:
             }
             // The race's menus over the scene.
             const float scale = float(Ui::kHeight) / 480.0f, x = (ui.width() - 640 * scale) / 2;
-            if (painter_) painter_->draw(*menus_, x, scale);
+            if (painter_ && !(large_field() && field_open_ && !option_)) painter_->draw(*menus_, x, scale);
             if (const float cover = menus_->fade_cover(); cover > 0) ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
+            if (large_field() && !option_) {
+                if (field_open_) draw_field(ui, race_->has_run(), true);
+                else ui.footer("{Select}: full field");
+            }
             last_frame_ns_ = 0; // (the race's frame times count the race's frames only)
             return;
         }
@@ -6432,7 +6445,10 @@ public:
         }
         result_rows_up_ = false;
         if (results_shown()) {
-            if (result_ && hud_) {
+            if (large_field()) {
+                draw_field(ui, true, false);
+                result_rows_up_ = true;
+            } else if (result_ && hud_) {
                 // The rows' car icons (_EXT_CARICON<row + 1>) and the license trophies at their place among the movie's
                 // layers: the movie's fade-out covers them.
                 const auto& rows = race_->board().rows();
@@ -7929,6 +7945,8 @@ private:
         race_->stand(guide, is_license(sequence_) && !prologue_hud_ ? license_code() : std::string());
         guide_page_ = guide, guide_told_ = false;
         quick_ = true, option_ = false, spectator_ = false, paused_ = false;
+        field_open_ = large_field();
+        if (field_open_) field_cursor_ = race_->has_run() ? std::max(0, race_->flow().place(0) - 1) : race_->entry(0).grid_place;
         if (refill) fill_quick_work(can_replay);
         else menu::quick_work(menus_->game()).set("canReplay", can_replay);
         menu::quick_work(menus_->game()).set("dispGuidePage", guide ? 1 : 0); // (Prologue's lesson: its guide film's page)
@@ -8327,6 +8345,17 @@ private:
     }
 
     void update_quick(App& app, const MenuInput& m, double dt) {
+        if (large_field() && !option_) {
+            if (m.pressed(PadButton::Select)) {
+                field_open_ = !field_open_;
+                return;
+            }
+            if (field_open_) {
+                move_field_cursor(m);
+                if (m.pressed(PadButton::Cross) || m.pressed(PadButton::Triangle)) field_open_ = false;
+                return;
+            }
+        }
         try {
             // The Options (app/options_tiles.h): Screen and Settings ask, OK opens ours over the race.
             options_tiles_.tidy(*menus_);
@@ -9007,6 +9036,10 @@ private:
 
     void open_results(App& app) {
         result_tried_ = true, result_exit_ = false, points_phase_ = 0, ranking_shown_.clear();
+        if (large_field()) {
+            field_cursor_ = std::max(0, race_->flow().place(0) - 1);
+            return;
+        }
         trophy_kind_ = -1, inset_shown_ = true;
         entered_name_.clear();
         const bool ahead = results_read_.valid();
@@ -9203,6 +9236,64 @@ private:
 
     // The results: each car's place, name and time, the player's row marked. (A plain page in place of
     // the game's results movie.)
+    // Large fields use a bounded viewport over the full race data, never QuickWork's six-row projection.
+    bool large_field() const { return race_ && race_->car_count() > 6 && !is_license(sequence_); }
+    void move_field_cursor(const MenuInput& m) {
+        int step = m.vertical();
+        if (m.pressed(PadButton::L1)) step -= 12;
+        if (m.pressed(PadButton::R1)) step += 12;
+        field_cursor_ = std::clamp(field_cursor_ + step, 0, int(race_->car_count()) - 1);
+    }
+    void draw_field(Ui& ui, bool results, bool menu) {
+        const int count = int(race_->car_count()), visible = 12;
+        field_cursor_ = std::clamp(field_cursor_, 0, count - 1);
+        const int first = std::clamp(field_cursor_ - visible / 2, 0, std::max(0, count - visible));
+        const float w = std::min(ui.width() - 32, 600.0f), x = (ui.width() - w) / 2, y = 24, row_h = 21;
+        ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, 225});
+        ui.text(x + 12, y, results ? "RACE RESULTS" : "STARTING GRID", colors::kText);
+        ui.text_right(x + w - 12, y, std::to_string(count) + " CARS", colors::kDim);
+        ui.text(x + 12, y + 24, "POS", colors::kDim);
+        ui.text(x + 60, y + 24, "CAR", colors::kDim);
+        ui.text_right(x + w - 12, y + 24, results ? "TIME / GAP" : "ENTRY", colors::kDim);
+        const auto rows = race_->flow().results();
+        std::vector<size_t> order;
+        if (results) {
+            for (const auto& r : rows) order.push_back(r.car);
+        } else {
+            for (int i = 0; i < count; ++i) order.push_back(size_t(i));
+            std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+                return race_->entry(a).grid_place < race_->entry(b).grid_place;
+            });
+        }
+        for (int i = first; i < std::min(count, first + visible); ++i) {
+            const size_t car = order[size_t(i)];
+            const float ry = y + 44 + row_h * float(i - first);
+            if (i == field_cursor_) ui.fill(x, ry - 3, w, row_h, colors::kHighlight);
+            const Color color = car == 0 ? colors::kAccent : colors::kText;
+            ui.text(x + 12, ry, std::to_string(i + 1), color);
+            ui.text(x + 60, ry, Ui::clip((car == 0 ? "YOU  " : "") + race_->car_name(car), w - 230), color);
+            std::string time = std::to_string(car + 1);
+            if (results) {
+                const auto& r = rows[size_t(i)];
+                const auto& board = race_->board().rows();
+                if (size_t(i) < board.size() && board[size_t(i)].car == int(car)) time = board[size_t(i)].time;
+                else if (r.finished) {
+                    if (i > 0 && rows[0].finished)
+                        time = "+" + race::format_lap_time(r.total_ms - rows[0].total_ms);
+                    else time = race::format_lap_time(r.total_ms);
+                } else if (r.laps_behind > 0) time = "+" + std::to_string(r.laps_behind) + " laps";
+                else time = "Running...";
+            }
+            ui.text_right(x + w - 12, ry, time, color);
+        }
+        ui.text(x + 12, y + 44 + row_h * visible, std::to_string(first + 1) + "-" +
+                std::to_string(std::min(count, first + visible)) + " / " + std::to_string(count), colors::kDim);
+        ui.footer(menu ? "{Up/Down}: scroll  {L1}/{R1}: page  {Cross}/{Triangle}: race menu"
+                       : "{Up/Down}: scroll  {L1}/{R1}: page  {Cross}: continue");
+    }
+    bool field_open_ = false;
+    int field_cursor_ = 0;
+
     void draw_results(Ui& ui) {
         const std::vector<race::RaceFlow::ResultRow> rows = race_->flow().results();
         const float w = 360, row = 16, h = 40 + row * float(rows.size()), x = (ui.width() - w) / 2, y = (Ui::kHeight - h) / 2;
