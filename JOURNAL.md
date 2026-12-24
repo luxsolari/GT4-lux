@@ -1,5 +1,12 @@
 # Journal
 
+## 2026-12-23 — Custom race 32-car grid cap fix
+
+- Fix: `sim::ai::grid_places` for `single_race`/`practice` now uses `request.max_entry` when set instead of `min(e.grid, request.max_entry)`. The custom race's event row is `sample_entry_6` (grid 6), so the cap truncated the 31 scripted opponents to 5; the race showed only 6 cars.
+- Verified: rebuilt `gt4r`; headless 32-car smoke now logs 31 `Drive: opponent` entries and `Drive: car 31's skill` (32 entries). Tests still `524 run, 677 skipped, 11 failed checks` (same input tests).
+- Note: Custom race still defaults to 5 opponents (6 cars), like Arcade; Opponents must be raised to 31 in the custom race page.
+- Open: in-game visual check of the 32-car grid not done.
+
 ## 2026-12-23 — Merge PR #429 (32-car custom races)
 
 - Branch `32car` off `custom` (tag `v0.3.0`, `a4b5c70`); merged PR #429 (`e5960a18`) and resolved conflicts.
