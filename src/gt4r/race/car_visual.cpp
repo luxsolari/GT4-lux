@@ -9,6 +9,7 @@
 #include "gt4r/race/car_liveries.h"
 #include "formats/model/rim_light.h"
 #include "formats/model/wheel_model.h"
+#include "race/cinema_scene.h"
 #include "race/wheel_fx.h"
 #include "gt4r/race/car_lamps.h"
 #include "gt4r/race/car_pose.h"
@@ -695,7 +696,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             const int occluder_lod = (own && triangles[0] > 20000 && triangles[1] > 0) ? 1 : 0;
             occluder_.add(m, occluder_lod);
             occluder_.build();
-            // The car's caster in the shadow maps of the optional lighting (csm_body_model): one mesh, drawn in one call,
+            // The car's caster in the shadow maps of the optional lighting (BodyItems::caster): one mesh, drawn in one call,
             // of the most detailed level's triangles: the body, its windows (kGlass), wing, fenders and diffuser,
             // without the thin parts (whip antennas, wires, mirror stalks, wing stays) that would cast long spikes.
             {
@@ -1531,6 +1532,34 @@ void CarVisual::flush_upload() {
     if (uploading_) uploading_->flush();
 }
 
+namespace {
+
+// The shape's vertex alpha gives the shadow its soft edge.
+scene::Model shadow_model(scene::Model m, u32 rgb, float factor) {
+    for (scene::Mesh& mesh : m.meshes) {
+        for (scene::Vertex& v : mesh.vertices) {
+            const u32 a = u32(std::clamp(float(v.color >> 24) * factor, 0.0f, 255.0f));
+            v.color = rgb | a << 24;
+        }
+        for (scene::Primitive& p : mesh.primitives) {
+            p.flags |= scene::kAlphaBlend | scene::kNoDepthWrite | scene::kUnlit | scene::kDoubleSided;
+            p.flags &= ~u32(scene::kAdditive | scene::kEnvironmentMap | scene::kAlphaTest);
+        }
+    }
+    return m;
+}
+
+} // namespace
+
+void CarVisual::add_icon_shadow(std::vector<render::DrawItem>& items, const Mat4& ground) {
+    // CarIconMaker (0x394394) draws body model 2 alone, in black at full strength, before the car.
+    if (shadow_src_[1].meshes.empty()) return;
+    if (!icon_shadow_) icon_shadow_ = std::make_unique<render::GpuModel>(*ctx_, shadow_model(shadow_src_[1], 0, 1));
+    render::DrawItem shadow{icon_shadow_.get(), ground, 0};
+    shadow.in_order = true;
+    items.push_back(shadow);
+}
+
 void CarVisual::set_shadow(const Shadow& s) {
     shadow_look_ = s;
     shadow_depth_.reset();
@@ -1571,18 +1600,8 @@ void CarVisual::set_shadow(const Shadow& s) {
             continue;
         }
         // The shape's own alpha is the shadow's strength; its color is the course's.
-        scene::Model m = shadow_src_[k];
         const float factor = s.alpha * (k == 0 ? s.light_factor : 1.0f);
-        for (scene::Mesh& mesh : m.meshes) {
-            for (scene::Vertex& v : mesh.vertices) {
-                const u32 a = u32(std::clamp(float(v.color >> 24) * factor, 0.0f, 255.0f));
-                v.color = rgb | a << 24;
-            }
-            for (scene::Primitive& p : mesh.primitives) {
-                p.flags |= scene::kAlphaBlend | scene::kNoDepthWrite | scene::kUnlit | scene::kDoubleSided;
-                p.flags &= ~u32(scene::kAdditive | scene::kEnvironmentMap | scene::kAlphaTest);
-            }
-        }
+        const scene::Model m = shadow_model(shadow_src_[k], rgb, factor);
         shadow_[k] = std::make_unique<render::GpuModel>(*ctx_, m);
         // The lamps' thrown shapes in their records' colors: the same alphas, one model a color other than the course's.
         if (k != 0 || !s.lamps) continue;
@@ -1651,8 +1670,8 @@ size_t CarVisual::triangles(const CarState& s, int lod, int copies, float step) 
     return n;
 }
 
-void CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& s, const render::Vec3& eye, float step, const LodView* view, bool wheels,
-                          const Motion* motion) const {
+CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& s, const render::Vec3& eye, float step,
+                                          const LodView* view, bool wheels, const Motion* motion) const {
     const Mat4 body = body_matrix(s);
     const int lod = level(s, eye, view);
     // (a mod's body of its own draws no wheels at any level: its far level keeps the parts the car's has at its last)
@@ -1666,6 +1685,7 @@ void CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& 
     // The driver (in the car's frame), before the body and its glass.
     if (!still_.empty() && driver_shows(s, eye, view))
         for (const std::unique_ptr<DriverFigure>& d : still_) d->add_items(items, body);
+    const size_t body_first = items.size();
     if (const render::GpuModel* m = body_[s.brake_lamps && body_[1] ? 1 : 0].get()) {
         render::DrawItem it{m, body, lod};
         it.far_whole = true;
@@ -1694,6 +1714,7 @@ void CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& 
                 }
         }
     }
+    const size_t body_end = items.size();
     if (!link_parts_.empty()) {
         const std::vector<Mat4> frames = link_frames(s, spec_, links_);
         for (size_t k = 0; k < link_parts_.size() && k < frames.size(); ++k)
@@ -1757,6 +1778,21 @@ void CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& 
             continue;
         }
         if (wheel) items.push_back({wheel, m, std::min(lod, kWheelLevels - 1)});
+    }
+    return {body_first, body_end, own_body_, csm_body_ && csm_body_->valid() ? csm_body_.get() : nullptr};
+}
+
+void CarVisual::BodyItems::mark_for_lighting(std::vector<render::DrawItem>& items, size_t car_first, const Mat4& body,
+                                             const Mat4* prev_body, bool shadow_maps) const {
+    gt3r::race::mark_car_items(items, car_first, items.size(), body, prev_body);
+    // Disc bodies without a separate caster (Prologue) cast their own shadows. A glTF body's additive lamps
+    // always use the material's emission and brake ramp, even when the body has no triangles to cast a shadow.
+    if (first == end || (!caster && !glb)) return;
+    for (size_t k = first; k < end; ++k) items[k].cinema_class = 1;
+    if (shadow_maps && caster) {
+        render::DrawItem shadow{caster, body, 0};
+        shadow.cinema_class = 2;
+        items.push_back(shadow);
     }
 }
 

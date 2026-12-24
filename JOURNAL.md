@@ -1,5 +1,15 @@
 # Journal
 
+## 2026-12-23 — Merge current upstream master into `32car-ui`
+
+- User authorized integration after the upstream comparison. Saved the pre-merge branch as `backup/32car-ui-before-master-20261223` at `03df6184`; merged fetched `origin/master` `367b8fb5`. Git reported no textual conflicts. Reviewed overlapping race screen, world, HUD and app changes against both parents; custom feature diff remains on top of upstream.
+- Updated the clean engine submodule to upstream's pin `31db46825f39106b91b435466708c1e72323256f`. Imports include replay pit scenes/cameras, HUD/fade/icon fixes, pre-race option refresh and thermal pacing alongside our 32-car/UI changes.
+- Release compilation succeeded. Initial app link failed because the user's previous `gt4r.exe` was running; user closed it, then the standard executable linked with the normal metadata check. `gt4tool` and `gt4r_tests` also built; no alternate app filename created.
+- Full no-disc suite: 535 run, 680 skipped, 11 failed checks, all the same baseline failures in `input_two_simulated_devices` and `input_simulated_devices`. Targeted Spec II suite: 15 run, 3 skipped, 0 failed, covering full-field native adapter, result paging/confirmation, upstream fades/icons, Dive pit views, pit camera, lighting, thermal pacing and touch clearance. Three retail-US-specific pit tests skipped on Spec II.
+- Isolated runtime checks exited 0: custom grid with 31 expert opponents, catch-up, wear and moving sunset clock; native 32-car finish results through player/last/first pages, another 20 seconds held without dismissal, explicit continue; B-spec monitor and follow change; stock six-car menu. Log confirms engine `31db4682` and car index 31 in the simulation. Visually inspected `master-grid32.png`, `master-finish-player.png`, `master-finish-wait.png`, `master-monitor32.png` and `master-grid6.png` under `%LOCALAPPDATA%/Temp/opencode/`.
+- Open: existing broader 32-car mode/persistence backlog and baseline input-test failures. Retail-US-only test coverage and full pit-stop replay playthrough not claimed. No merge repair was needed based on these checks; no new features added during integration.
+- Files: upstream changes across 54 paths, particularly `engine/gt3r`, `src/gt4r/app/{screen_race,race_world,race_hud}.cpp`; merge/test evidence in `master-merge-*.log` under the temporary OpenCode folder.
+
 ## 2026-12-23 — Compare the custom branch with current upstream master
 
 - Fetched `origin/master` without merging or updating submodules; it advanced from `e260d7c8` to `367b8fb5`.
