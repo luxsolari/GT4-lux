@@ -997,7 +997,8 @@ void RaceWorld::first_lines(const sim::Program& program) {
     if (!program.known()) return;
     for (size_t i = 0; i < starts_.size(); ++i) {
         const WorldEntry& we = i < overrides_.size() && overrides_[i] ? *overrides_[i] : setup_.entries[i];
-        field_->start_line(i, race::first_line(start_course_->race(), starts_[i], players_car(i), we.grid_place >= 0 ? we.grid_place : int(i), program));
+        field_->start_line(i, race::first_line(start_course_->race(), starts_[i], players_car(i), we.grid_place >= 0 ? we.grid_place : int(i), program,
+                                               session_->cars()[i].course_v, &session_->cars()[i].position));
         if (session_->cars()[i].rolling) field_->hold_rolling(i);
         // (a pit start, kinds 6 and 7: its driver onto the stop line, 0x345400, the computer driving it out of its box)
         if (starts_[i].start.kind == 6 || starts_[i].start.kind == 7) field_->pit_stop(i);
