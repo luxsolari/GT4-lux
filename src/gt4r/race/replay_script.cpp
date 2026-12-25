@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace gt4r::race {
 
@@ -195,6 +196,43 @@ float least_focus(float degrees) {
     return 0.1f;
 }
 
+namespace {
+
+// The shot for a car outside every record's stretch: the script repeats by its period, so a
+// record that covers the same place in another lap variant is used first; a script without a
+// periodic cover (or one lap long) keeps its nearest shot instead of losing its cameras.
+const ReplayRecord* choose_outside(const ReplayScript& script, float d, float& at) {
+    if (script.records.empty()) return nullptr;
+    const float p = script.period();
+    if (p > 0) {
+        const ReplayRecord* best = nullptr;
+        float best_at = 0, best_shift = std::numeric_limits<float>::infinity();
+        for (const ReplayRecord& r : script.records) {
+            const float k = std::ceil((r.start - d) / p);
+            const float x = d + k * p;
+            if (!(x < r.end)) continue;
+            const float shift = std::fabs(k * p);
+            if (shift < best_shift || (shift == best_shift && (k > 0 || !best))) {
+                best = &r, best_at = x, best_shift = shift;
+            }
+        }
+        if (best) {
+            at = best_at;
+            return best;
+        }
+    }
+    const ReplayRecord* best = nullptr;
+    float best_gap = std::numeric_limits<float>::infinity();
+    for (const ReplayRecord& r : script.records) {
+        const float gap = d < r.start ? r.start - d : d >= r.end ? d - r.end : 0.0f;
+        if (gap < best_gap) best = &r, best_gap = gap;
+    }
+    if (best) at = std::clamp(d, best->start, best->end);
+    return best;
+}
+
+} // namespace
+
 bool ReplayCamera::pose(const ReplayScript& script, const CarState& car, const render::Mat4& body, ViewPose& out, const std::function<float(const render::Mat4&)>& nearest) {
     cut_dissolve_ = 0, first_ = false;
     if (script.records.empty()) return false;
@@ -213,10 +251,16 @@ bool ReplayCamera::pose(const ReplayScript& script, const CarState& car, const r
     if (!record_ || !within(*record_, at)) {
         const ReplayRecord* ended = record_;
         record_ = script.choose(d);
-        if (!record_ || !within(*record_, at)) {
-            record_ = nullptr;
-            cut_ = true;
-            return false;
+        if (record_ && !within(*record_, at)) record_ = nullptr;
+        if (!record_) {
+            // Expanded grids and the stretch behind the line can fall before a script's first
+            // record or in a gap between its shots. Keep a trackside shot there; covered positions
+            // still take the script's own record above.
+            record_ = choose_outside(script, d, at);
+            if (!record_) {
+                cut_ = true;
+                return false;
+            }
         }
         // The ended shot's dissolve (CameraDesigner::vf25 0x37C9C8).
         if (ended && ended != record_) cut_dissolve_ = std::max(0.0f, ended->dissolve);

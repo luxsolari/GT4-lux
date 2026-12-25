@@ -1,5 +1,47 @@
 # Journal
 
+## 2026-12-25 — Feasibility map for content expansion (read-only, no code changes)
+
+- Already moddable: cars, makers/dealers, liveries, courses by recipe or Blender `.glb`, events in existing halls.
+- Needs engine work: added used-car listings (no mod key; sold flags are 256 bits in the save), new map places/halls, time of day in events.
+- Time of day exists only in Quick race's custom race (`race/time_of_day.h`): picture grade and car lamps, no sky or scenery change, night-flagged courses (incl. Sarthe) excluded.
+- `race::field_capacity` expands courses with 6+ cars to 32, so the documented 6-car mod course limit is probably outdated here; not run on a mod course.
+- Verified by reading docs and code only.
+- Full analysis and suggested order: `docs/CONTENT_EXPANSION.md`. Each initiative is to be tackled separately.
+
+## 2026-12-25 — Fix the two failing Spec II disc menu tests
+
+- `disc_menu_race_results`: real bug from `d77742ab`. `QuickWork::fit_page` lost its "six rows or fewer" early return, so a retired player's `playerGridNumber` became the road position. `race_finished` no longer calls it for unfinished events.
+- `disc_menu_gt_mode_places`: stale expectation. The Sunday Cup's category field is 8, so its 3,000 win shows 3,464 (square-root scaling). The non-Spec II value (693) is calculated, not run.
+- Verified: Release build; no-disc suite 555 run, 708 skipped, 11 failed checks; Spec II disc suite 943 run, 320 skipped, 11 failed checks. The only failures in both are the two simulated-input tests.
+- Open: other discs; the simulated-input tests.
+- Files: `src/gt4r/menu/game_race.cpp`, `tests/test_menu_run.cpp`.
+
+## 2026-12-25 — Online "Original" tire wear: label and migration
+
+- A saved `[online] tire_wear=1` beside `tire_wear_rate=original` now loads as 1x (`Consumption::load_online`); saves already remove the flag. The lobby subtitle reads "Original: no wear"; `docs/specs/net.md` and `docs/PLAYING.md` say the same.
+- Verified: Release build; `consumption_` and `lobby` filters, 28 run, 0 failed (includes the new `consumption_online_wear_flag_beside_original_rate`). Full suite not rerun; lobby screen not inspected.
+- Tradeoff: a migrated 1x is an explicit override, so the host now needs every member on a consumption-rate capable build (`net/lobby.cpp:633`).
+- Open: the two disc tests that already fail at `3166a554`.
+- Files: `src/gt4r/race/consumption.h`, `src/gt4r/app/screen_online_lobby.cpp`, `tests/test_consumption.cpp`, `docs/{PLAYING.md,specs/net.md}`.
+
+## 2026-12-25 — Verification pass on the consumption/telemetry changes (no code changes)
+
+- Release build passed. No-disc suite: 554 run, 708 skipped, 11 failed checks (the two known input tests). Spec II v1.10 disc suite (`-j 4`, scratch data dir): 942 run, 320 skipped, 13 failed checks: the 11 input checks plus `disc_menu_gt_mode_places` (`test_menu_run.cpp:1200`, Sunday Cup prize dialog) and `disc_menu_race_results` (`:1566`, expects 6 result rows). Both fail the same way on a build of `3166a554`, so they predate this work.
+- Online, read from code: lobby "Original" sends `tire_wear=false`, so `lan_wear = 0` (no wear). That matches the previous default, but the "Original: the game's rules" subtitle and `docs/specs/net.md` ("uses the legacy on/off flag") are wrong. A config holding `tire_wear=1` and `tire_wear_rate=original` (written by `3166a554`) now loses wear, since migration only runs when the rate key is absent.
+- Quick race `tire_wear=off` -> explicit Off: no behavior change on Spec II, as `sample_entry_6` has no wear values (RACE row bytes 0x6B..0x73 all zero). Other discs not checked.
+- Open: the online label/migration fix and the two stale disc tests.
+
+## 2026-12-25 — Replay camera coverage, consumption controls and live telemetry
+
+- Fixed replay/B-spec camera availability: positions before a REP4 script's first record or in a gap now take the script's periodic equivalent record when available (else the nearest shot), while covered positions still use the original `choose(d)`/`within` record. No change to covered shot selection.
+- Consolidated consumption controls: Quick race's custom Tires page now has independent **Tire wear** and **Fuel consumption** rate rows (Original/Off/0.5x..10x) stored as `tire_wear_rate`/`fuel_consumption_rate`, with legacy `tire_wear` off/on/heavy migrated to Off/1x/2x. Online migrates legacy `[online] tire_wear` to `tire_wear_rate`, derives the wire on/off flag from a positive rate, and drops the old wear on/off subtitle and config key. Native Options -> Arcade hides the redundant TireDamage row; Event Creator's legacy Tire wear row is removed (files still parse). Quick race custom rates pass through `RaceStart::consumption`; quick non-custom events read `[arcade]`/`[races]`, and scripted races read `[arcade]`.
+- Added the live GT4-style telemetry strip in the race HUD and B-spec Race Monitor: fuel per lap, estimated laps left on the tank, and tire wear per lap, computed from live `Session` fuel/distance/wear progress (`race/telemetry.*`, `Session::{fuel_burnt,distance_total,second_wear}`, `RaceWorld::telemetry`). Rows show `--` when a system is off or before enough distance has run.
+- Verified Release `gt4r`, `gt4tool` and `gt4r_tests` builds. Focused checks all passed: `telemetry_` (1), `consumption_` (6), `replay_camera_covers` (3, including 111 circuits with 0 uncovered positions and the `ss_brooklyn` 32-car grid with 0 cars lacking a camera), `replay_view` (5), `arcade_driving_options` (1), `consumption_native_options` (1), `expanded_` (12), `qualifying_button` (1), `mod_event_opponents` (2), `net_lobby` (16), `online_lobby` (6), `menu_option` (8), `quick` (3 run, 1 skipped). Full no-disc suite: **554 run, 708 skipped, the same 11 known failures** in `input_two_simulated_devices` / `input_simulated_devices`.
+- Isolated `GT4R_DATA_DIR` runtime checks under `%LOCALAPPDATA%/Temp/opencode/refinement-runtime` and `migration-runtime` (live install/saves untouched): custom race with 2x/2x showed the telemetry strip (`FUEL 0.23 L/lap`, `RANGE 349.1 laps`, `TYRE 0.25 %/lap`), a scripted race showed `1.18 L/lap / 67.9 laps / 0.64 %/lap`, the B-spec Race Monitor showed the strip, the Tires page showed Tire wear 2x / Fuel consumption Off, legacy `tire_wear = heavy` migrated to `tire_wear_rate = 2` with `fuel_consumption_rate = original`, and the 32-car `ss_brooklyn` B-spec TV run showed a trackside shot after selecting a rear-grid car. Screenshots and logs: `telemetry*.png`, `monitor2.png`, `tires.png`, `camera_p7.png`, `gt4r.log`.
+- Ruled out changing covered REP4 shots, keeping the legacy Off/On/Heavy UI, or treating telemetry as recorded replay data (hidden in replays). Open: other discs/locales, long endurance/pit-refill telemetry behavior, and wider track/vehicle runtime checks; the monitor strip overlays the top-right movie panel slightly. Changes remain local/uncommitted; no engine, PS2 ISO or live save edits.
+- Files: `src/gt4r/race/{replay_script.cpp,telemetry.h,telemetry.cpp,consumption.h}`, `src/gt4r/sim/session.h`, `src/gt4r/app/{app.h,screen_race.cpp,screen_quick_race.cpp,screen_online_lobby.cpp,screen_online.cpp,screen_event_creator.cpp,consumption_options.h,race_world.h,race_world.cpp,race_hud.h,race_hud.cpp}`, `tests/{test_replay_view.cpp,test_consumption.cpp,test_consumption_options.cpp,test_telemetry.cpp}`, docs and this journal.
+
 ## 2026-12-24 — Checkpoint the expanded-event refinements for publication
 
 - User requested stopping feature work and committing/pushing the accumulated refinements to `luxsolari/GT4-lux`, branch `32car-ui`.

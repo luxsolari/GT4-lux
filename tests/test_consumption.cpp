@@ -1,5 +1,6 @@
 #include "net_machines.h"
 #include "gt4r/race/consumption.h"
+#include "gt4r/race/telemetry.h"
 #include "gt4r/net/lan_rules.h"
 #include "gt4r/sim/rules_fuel.h"
 #include "gt4r/sim/rules_wear.h"
@@ -57,6 +58,33 @@ TEST(consumption_config_snapshot_options) {
     CHECK(saved.empty());
 }
 
+TEST(consumption_legacy_wear_migration) {
+    CHECK(race::Consumption::legacy_tire_wear("off") == 0 && race::Consumption::legacy_tire_wear("on") == 2 &&
+          race::Consumption::legacy_tire_wear("heavy") == 4 && race::Consumption::legacy_tire_wear("1") == 2 &&
+          race::Consumption::legacy_tire_wear("2") == 4 && race::Consumption::legacy_tire_wear("original") == -1);
+    auto config = gt3r::IniDocument::parse("[quickrace_custom]\ntire_wear=on\n[online]\ntire_wear=1\n[races]\ntire_wear_rate=3\ntire_wear=on\n");
+    CHECK((race::Consumption::load_migrating(config, "quickrace_custom") == race::Consumption{2, -1}));
+    CHECK((race::Consumption::load_migrating(config, "online") == race::Consumption{2, -1}));
+    CHECK((race::Consumption::load_migrating(config, "races") == race::Consumption{6, -1})); // explicit rate wins
+    auto legacy = gt3r::IniDocument::parse("[quickrace_custom]\ntire_wear=heavy\nfuel_consumption_rate=0.5\n");
+    const auto migrated = race::Consumption::load_migrating(legacy, "quickrace_custom");
+    CHECK((migrated == race::Consumption{4, 1}));
+    migrated.store(legacy, "quickrace_custom");
+    CHECK(legacy.get("quickrace_custom", "tire_wear_rate").value_or("") == "2");
+    CHECK(legacy.get("quickrace_custom", "fuel_consumption_rate").value_or("") == "0.5");
+}
+
+TEST(consumption_online_wear_flag_beside_original_rate) {
+    auto on = gt3r::IniDocument::parse("[online]\ntire_wear=1\ntire_wear_rate=original\n");
+    CHECK((race::Consumption::load_online(on) == race::Consumption{2, -1}));
+    auto off = gt3r::IniDocument::parse("[online]\ntire_wear=0\ntire_wear_rate=original\n");
+    CHECK((race::Consumption::load_online(off) == race::Consumption{-1, -1}));
+    auto chosen = gt3r::IniDocument::parse("[online]\ntire_wear=1\ntire_wear_rate=off\n");
+    CHECK((race::Consumption::load_online(chosen) == race::Consumption{0, -1}));
+    auto older = gt3r::IniDocument::parse("[online]\ntire_wear=1\n");
+    CHECK((race::Consumption::load_online(older) == race::Consumption{2, -1}));
+}
+
 TEST(consumption_session_and_restore_disc) {
     Disc* disc = test::net::gt4_disc();
     if (!disc) SKIP("set GT4R_DISC");
@@ -85,6 +113,7 @@ TEST(consumption_session_and_restore_disc) {
         const auto& c = fast->gt4_record(i).drive.fuel;
         CHECK(a.used.host() == 0 && b.used.host() > 0 && c.used.host() > b.used.host() * 1.5f);
         CHECK(c.fuel.host() < b.fuel.host()); // includes the hybrid's tank
+        CHECK(normal->fuel_burnt(i) == b.used.host() && normal->distance_total(i) > 0);
         fast->new_tire(i, 0);
         CHECK(fast->gt4_record(i).drive.fuel.consumption_multiplier.host() == 2.0f);
     }

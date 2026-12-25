@@ -31,8 +31,10 @@ public:
                 for (const auto& c : list->children) if (c->is_composite()) { item = c; break; }
                 if (!item) return;
                 const std::vector<std::string> labels(std::begin(race::Consumption::labels), std::end(race::Consumption::labels));
-                native_option_row(pane, source, item, "TireWearRate", "Tire wear rate", labels, buttons.get());
+                native_option_row(pane, source, item, "TireWearRate", "Tire wear", labels, buttons.get());
                 native_option_row(pane, source, item, "FuelRate", "Fuel consumption", labels, buttons.get());
+                // The old Arcade tire-damage row is superseded by the rate row; hide it where the page has one.
+                if (const auto legacy = pane->child("TireDamage")) legacy->set_property("visible", V::integer(0));
                 const auto ok = buttons->child("OK");
                 const V accept = ok->handler("onActivate");
                 const std::weak_ptr<menu::LiveWidget> weak = pane;
@@ -59,9 +61,8 @@ public:
             (focus->parent_widget()->name == "TireWearRate" || focus->parent_widget()->name == "FuelRate")) {
             const auto tooltip = page->child("ToolTip");
             if (const auto tip = tooltip ? tooltip->child("tip") : nullptr)
-                tip->set_property("value", V::string(section == "races" ?
-                    "GT race consumption. Original keeps event rules; changes apply to the next run." :
-                    "Arcade consumption. Original keeps the game's rules; changes apply to the next run."));
+                tip->set_property("value", V::string(
+                    "Tire wear and fuel consumption. Original keeps the race's rules; Off disables a rate; a positive rate enables or scales it for the next race."));
         }
     }
 

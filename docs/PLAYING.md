@@ -139,9 +139,10 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    as many laps as you like, then Exit in the pause menu to set the grid by best laps, or choose Start to race without qualifying.
    *Tires* opens its own page: *Your tires* (Arcade's choice, Comfort, Sports Hard to Soft, Racing Super Hard to Super
    Soft; the dirt and snow courses keep their own), *Opponents' tires* (the same as yours, or each car its own: Racing
-   Hard on race cars, Sports Medium on road cars) and *Tire wear* (Off; On, about as much as Gran Turismo mode's events;
-   Heavy, which wears the grip away sooner; `tires` arcade or the kind's number, `opponent_tires` same, own, `tire_wear`
-   off, on, heavy).
+   Hard on race cars, Sports Medium on road cars), and *Tire wear* and *Fuel consumption* (independent Original, Off,
+   0.5x, 1x, 2x, 3x, 5x or 10x rates; `tires` arcade or the kind's number, `opponent_tires` same, own,
+   `tire_wear_rate` and `fuel_consumption_rate` in the saved race's section; an older `tire_wear` off/on/heavy value is
+   migrated to Off/1x/2x).
    *Time of day* (the course's own, Dawn, Morning, Midday, Evening, Sunset, Dusk, Twilight, Night) changes how a daytime
    course looks: the picture darker and tinted by the hour, the cars' lamps lit as on the game's night courses (their headlamps'
    light on the road at the bumper too), the shadows fainter, and no sun after dusk. *Time speed* (Off, x10 .. x480) moves the clock
@@ -250,21 +251,30 @@ Native prize previews, results and championship standings use the same reward ca
 
 ### Tire wear and fuel consumption
 
-Arcade has the two rate controls in **Driving Options** and in the native **Options → Arcade** page.
+Arcade has the two rate controls in **Driving Options** and in the native **Options → Arcade** page
+(the older Tire damage row there is hidden; an existing `tire_damage` value still applies under Original).
 GT events, championships and practice use the native **Options → Race** page, also accessible from
 the pre-race menu's Options button. Those pages commit with **OK**; Cancel discards edits.
 Online has separate **Tire wear** and **Fuel consumption** rows in the lobby; the host chooses and
-guests see the shared values.
+guests see the shared values. Custom races in Quick race set the same two rates on their Tires page.
+Created events use **Options → Race** rates instead of a separate Tire wear row.
 
 **Original** preserves the game's/event's rules. **Off** disables that consumption; a positive rate
 enables it, including in events that normally disable it. Tire wear scales the event's tread wear,
 or GT4's normal wear curve when the event has none. Fuel consumption scales fuel burned, including
 hybrids; nitrous use and pit-service speed are independent. The rules apply equally to all cars.
+Online is the exception for tire wear: there, Original means no wear.
 Changes take effect at the next race start/restart; suspended runs and replays retain their recorded rates.
 
 Each mode remembers `tire_wear_rate` and `fuel_consumption_rate` in its own config section:
-`[arcade]`, `[races]` for GT, and `[online]`. Values are `original`, `off`, `0.5`, `1`, `2`, `3`, `5`, `10`.
+`[arcade]`, `[races]` for GT, `[online]`, and `[quickrace_custom]` or `[quickrace_race<n>]` for a custom
+race. Values are `original`, `off`, `0.5`, `1`, `2`, `3`, `5`, `10`. An older `[online] tire_wear` on/off
+value is migrated to `tire_wear_rate` when the rate key is absent.
 Online overrides require support from every connected build before the host can start.
+
+During a race the telemetry strip at the right shows the car's live fuel per lap, the estimated laps left on
+the tank and the tire wear per lap (also in B-spec's Race Monitor). A row shows `--` while its system is off
+or before enough of the race has run for an average.
 
 In the menus a pad works as the console's (the Gran Turismo layout of a DualShock 2: Cross and
 Circle confirm, Triangle and Square go back). In races, unless you change it:
@@ -569,8 +579,8 @@ why one is not in the game, and what of its file this game does otherwise.
   you alone; omitted retains five opponents), `opponent_cars` (`listed`, `model`, `class`: the supplied pool, the entering player's car,
   or its stock performance class), `qualifying = on` (neutral grid, with Free Qualify chosen on the pre-race page), `place = random`
   (draw a starting position when qualifying is off), `skill` (the drivers' pace of Arcade's Easy, Normal or Hard race; `professional` is
-  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (wear runs only on
-  courses that count fuel), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
+  Hard's), `start` (`standing` from the grid, `rolling` at the course's speed or 80 km/h), `tire_wear` (the file's
+  legacy wear flag; the Event Creator leaves it to Options → Race rates), `catch_up` (`off`; no race of this game has catch-up, so `on` leaves none), `grid` (`listed`:
   the opponents in their list's order from the front; a championship's later races line up by the standings) and `place`
   (`1`: the player on pole).
 
@@ -586,8 +596,9 @@ cropped to fit), its hall, single races or a championship, its car rules (licens
 power, weight, length, model years and a list of the cars allowed), its prizes (by place, the champion's bonus, the points, a prize car, or up to four for the roulette, and their colors), its opponents and
 its races. **Opponent pool** counts candidates; **Racing you** sets the active opponents, and **Total field** includes you.
 A race's page has its course, a time limit or laps, the drivers' skill, its own opponents or the event's, how many race you (None: you race alone),
-the start, tire wear (on discs with a race that has it), the grid and your place on it. Every change is saved as it is
-made; **Put back** on a page undoes what was changed there. Gran Turismo mode lists the events once the creator is left.
+the start, the grid and your place on it. Every change is saved as it is
+made; **Put back** on a page undoes what was changed there. Tire wear and fuel consumption use the
+consumption rates in Options → Race. Gran Turismo mode lists the events once the creator is left.
 **Export .zip** saves an event as a mod of its own that another player installs from the Mods page.
 
 See [Wheel packs](WHEEL_PACKS.md) for making a wheel mod.
@@ -958,7 +969,8 @@ name = Player1           ; what the others see
 course = tsukuba         ; the host's
 laps = 2
 ghost_ms = 150           ; contact up to this round trip; 0: always
-tire_wear = 0
+tire_wear_rate = original ; original, off, 0.5, 1, 2, 3, 5, 10 (an older tire_wear key is migrated)
+fuel_consumption_rate = original
 boost = 0                ; 0 none, 1 weak, 2 strong
 max_power = 0            ; PS; 0: no limit
 mods = 1                 ; 1 | 0: no mod cars
@@ -1003,9 +1015,10 @@ opponent1 = <car>:<paint>:<skill> ; skill 0 Beginner, 1 Professional, 2 Extreme;
   keyboard. The first player's Start pauses.
 - **Options**: every page opens and keeps its values in the data folder; the laps, the units and
   the race settings (the gearbox among them), the button configurations, the vibration and the wheel's
-  settings take effect in the races. From the Arcade grid you can change the lap count, tire wear
-  and penalties for the next single race. Changing the transmission or driving assists here updates
+  settings take effect in the races. From the Arcade grid you can change the lap count, penalties,
+  tire wear rate and fuel consumption for the next single race. Changing the transmission or driving assists here updates
   Quick Tune. Editing other options keeps your Quick Tune choices.
+  (the race's own Arcade tire wear and fuel consumption rates in Options → Arcade still apply to Arcade races).
 - **Gran Turismo mode**: a new game (name, introduction), the map, the used car and new car
   showrooms (buying a car, getting in it), the events (the Sunday Cup and the others: the event
   page, the regulations, the pre-race page with the drawn field), racing them for real (A-spec or
@@ -1177,7 +1190,8 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
 - `--screen eventcreator` opens the Event creator.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0:expert,place=1,order=fastest` (an opponent's skill after its paint; `order` listed, fastest, slowest or random;
-  `catchup=` 0 .. 2, `ocars=` any, class, model, `qualify=1`, `tire=` the kind's number, `otire=own`, `wear=` 0 .. 2,
+  `catchup=` 0 .. 2, `ocars=` any, class, model, `qualify=1`, `tire=` the kind's number, `otire=own`,
+  `wear_rate=` and `fuel_rate=` (`original`, `off`, `0.5`, `1`, `2`, `3`, `5`, `10`; `wear=0..2` maps Off/1x/2x),
   `tod=` track, dawn, ..., night, `tspeed=` 0 .. 6);
   the top of `src/gt4r/app/screen_quick_race.cpp`).
 - Scripted runs (`--shot`, `--sweep`, `--record`, `--keys`, `--stats`, or `GT4R_RACE`, `GT4R_MENU` or `GT4R_VIEWER` set) show

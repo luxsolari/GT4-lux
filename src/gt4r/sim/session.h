@@ -299,8 +299,11 @@ public:
     float tank(size_t i) const { return gx_[i].drive.fuel.capacity.host(); }
     float fuel_distance(size_t i) const { return gx_[i].drive.fuel.economy_distance.host(); }
     float fuel_used(size_t i) const { return gx_[i].drive.fuel.economy_used.host(); }
+    float fuel_burnt(size_t i) const { return gx_[i].drive.fuel.used.host(); } // since the start (liters)
+    float distance_total(size_t i) const { return cars_[i].dist_total.host(); } // since the start (metres)
     void set_fuel(size_t i, gt3r::ee::F liters);
     float tread(size_t i, int wheel) const { return cars_[i].w[size_t(wheel)].wear.host(); }
+    float second_wear(size_t i, int wheel) const { return gx_[i].wear.second[size_t(wheel)].host(); }
     float wear_grip(size_t i, int wheel) const { return cars_[i].w[size_t(wheel)].wear_grip.host(); }
     const rules::WearRules& wear_rules() const { return tables_.wear; }
     // A wheel's wear level as the race display takes it (wheel +0xB1, -0x80 .. 0x7F).

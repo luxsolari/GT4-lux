@@ -7,6 +7,7 @@
 #include "gt4r/app/app.h"
 #include "gt4r/race/race_display.h"
 #include "gt4r/race/strobe.h"
+#include "gt4r/race/telemetry.h"
 
 #include <functional>
 #include <memory>
@@ -82,6 +83,8 @@ struct HudState {
     std::optional<u32> odometer_m;    // the car's odometer (meters, its condition block's)
     float fuel = 1, tire_wear = 1;    // 0..1 left
     std::optional<float> nitrous;    // fraction left when the car has a kit
+    // Ours: the live telemetry indicator (fuel per lap, laps left on the tank, tire wear per lap).
+    race::Telemetry telemetry;
     // The boost gauge of the driver's panel: the car has a turbocharger (P +0x230, the boost's cap, not 0), and its intake
     // pressure (F +0x508: 1 at full throttle without boost, 1 + the boost under it).
     bool turbo = false;
@@ -193,6 +196,10 @@ public:
     void draw_map_box(float x0, float y0, float w, float h, std::span<const Letter> cars, size_t lit, float opacity);
     // Expanded monitor: numeric positions over the movie's baked-in 1..6 column.
     void draw_monitor_places(std::span<const int> places, int selected);
+    // Ours: the live telemetry strip (fuel per lap, laps left on the tank, tire wear per lap), with its
+    // right edge at `right` and top at `top` on the canvas. The monitor draws it over its movie too.
+    void draw_telemetry(const HudState& s, float right, float top, float opacity);
+    void draw_monitor_telemetry(const HudState& s, float opacity);
     // The course map at a place of the screen, its picture's top left at (x, y), `k` screen pixels a picture pixel, with the
     // marks point_target (`rival` false) or point_rival at course places (the Analyzer's course map, 0x11FF98).
     struct Mark {

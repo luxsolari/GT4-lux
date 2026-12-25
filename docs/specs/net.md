@@ -293,7 +293,7 @@ laps apart, once one has finished, before the first state, after its player left
 | Who runs a car | its owner; the host's machine its CPU cars | every machine, all of them |
 | Start | the grid in the lobby's order, 10 s with the opening shots; every machine's countdown begins at the same moment (the host's Go, 1.5 s ahead; the clocks agreed by the engine's pings) | the same hold, the steps together |
 | Laps, order, finish | as any race; the times are the owners' | as any race |
-| Tire wear | the host's setting by `lan_wear` (0x354F30's numbers from the program) | the same |
+| Tire wear | the host's rate by `lan_wear` (0x354F30's numbers from the program); Original is no wear, Off disables, positive rates scale (re-enabling the normal curve when the event has none) | the same |
 | Boost | by `lan_boost` (0x354EB8's numbers), the rubber band from the leader; off by default | the same |
 | Fuel | as the race row's (`sample_entry_1`) on the course | the same |
 | Penalty | none | none: the host's kind is sent, but the conductor's virtual 26 (0x34CA20) takes it only in a `RaceArcadeSingle` (0x3BFD00); a LAN race keeps its row's, which has none |
@@ -438,7 +438,9 @@ block carries the car's service after the record ("Service" above). The host's C
   player is ready in this round and every car races on every machine (`Lobby::waiting_for`, `car_problem`). After a race
   everyone is back in the lobby, nobody ready (`Lobby::end_race`, `enter_sync`: the round the records belong to).
 - **The host's settings** in its record: the course (every race course of the disc's lists that has a course file, not photo travel's places, Quick race's
-  Arcade list, whatever the saved game has open), the laps, the round trip above which two cars do not touch, tire wear, the
+  Arcade list, whatever the saved game has open), the laps, the round trip above which two cars do not touch, tire wear
+  and fuel consumption rates (the legacy `tire_wear` flag mirrors a positive rate; `[online] tire_wear_rate` and
+  `fuel_consumption_rate` are stored, migrating an older `tire_wear` key), the
   boost for the cars behind (`net::RaceRules`), and which cars may race (`net::LobbyLimits`): mod cars or not, garage cars
   with parts the car as sold does not have or not, settings changed or stock, the tire kinds allowed (both axles' kinds as
   the car races on a paved course, a mask of the kinds 0 .. 12 named by the race's words `Tire_00` .. `Tire_12`), every car or

@@ -9,6 +9,7 @@
 #include "gt4r/race/replay_effects.h"
 #include "gt4r/race/replay_script.h"
 #include "gt4r/race/replay_view.h"
+#include "gt4r/sim/session.h"
 #include "gt4r/sim/step_rate.h"
 #include "race/sun_glare.h"
 #include "test_framework.h"
@@ -449,4 +450,114 @@ TEST(prologue_wheel_detail_levels) {
     CHECK_EQ(race::prologue_wheel_detail(1, 0.02f, 1), 2);
     CHECK_EQ(race::prologue_wheel_detail(1, 0.002f, 1), 2);
     CHECK_EQ(race::prologue_wheel_detail(1, 0.0005f, 1), 3);
+}
+
+// A replay script with gaps before its first shot or between shots still gives every car a
+// trackside view; a covered position keeps the script's own record.
+TEST(replay_camera_covers_script_gaps) {
+    race::ReplayScript script;
+    script.lap_length = 1000;
+    auto add = [&](float start, float end) {
+        race::ReplayRecord r;
+        r.kind = 4; // looks at the car
+        r.start = start, r.end = end;
+        r.eye[0].keys = {{0, 10}};
+        r.eye[1].keys = {{0, 2}};
+        r.eye[2].keys = {{0, 0}};
+        script.records.push_back(r);
+        script.end = std::max(script.end, end);
+    };
+    add(600, 900);
+    add(3600, 3900);
+    const gt3r::render::Mat4 body = gt3r::render::Mat4::identity();
+    auto pose_at = [&](int lap, float v, const race::ReplayRecord*& record) {
+        race::CarState car;
+        car.lap = lap, car.course_v = v;
+        race::ReplayCamera cam;
+        race::ViewPose view;
+        const bool ok = cam.pose(script, car, body, view);
+        record = cam.record();
+        return ok;
+    };
+    const race::ReplayRecord* record = nullptr;
+    CHECK(pose_at(-1, 100, record) && record != nullptr); // before the first record
+    CHECK(pose_at(-1, 650, record) && record == &script.records[0]); // covered: the script's own record
+    CHECK(pose_at(-1, 1000 + 200, record) && record != nullptr); // between the records
+    CHECK(pose_at(2, 400, record) && record != nullptr); // a gap in a later lap
+    // One-shot scripts without a period still keep their nearest shot.
+    race::ReplayScript once;
+    once.lap_length = 1000;
+    once.records.push_back(script.records.front());
+    once.records.front().start = 800, once.records.front().end = 900;
+    once.end = 900;
+    CHECK(once.period() <= 0);
+    race::CarState car;
+    car.lap = -1, car.course_v = 50;
+    race::ReplayCamera cam;
+    race::ViewPose view;
+    CHECK(cam.pose(once, car, body, view) && cam.record() == &once.records.front());
+}
+
+// Every REP4 script gives a view across the whole lap, including the pre-line stretch where
+// expanded grids stand; positions the script covers still choose the script's own record.
+TEST(replay_camera_covers_every_course_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    int circuits = 0, uncovered = 0;
+    const gt3r::render::Mat4 body = gt3r::render::Mat4::identity();
+    for (const ImageFile& f : disc->files()) {
+        if (f.path.compare(0, 4, "crs/") != 0 || f.path.find('.') != std::string::npos || f.path.find('/', 4) != std::string::npos) continue;
+        const Bytes data = disc->volume().read(*disc->volume().find(f.path));
+        if (!course::CourseFile::looks_like_course(data)) continue;
+        const course::CourseFile cf = course::CourseFile::parse(data);
+        const ByteSpan rep = cf.section(data, course::kSlotReplay);
+        if (!race::ReplayScript::is_script(rep)) continue;
+        const race::ReplayScript script = race::ReplayScript::parse(rep);
+        if (script.records.empty() || !(script.lap_length > 1)) continue;
+        ++circuits;
+        for (int k = 0; k < 97; ++k) {
+            const float v = script.lap_length * float(k) / 97.0f;
+            race::CarState car;
+            car.lap = 0, car.course_v = v;
+            const float d = script.distance(1, v);
+            race::ReplayCamera cam;
+            race::ViewPose view;
+            if (!cam.pose(script, car, body, view) || !cam.record()) {
+                ++uncovered;
+                if (uncovered <= 8) std::printf("  %s d %.1f: no replay camera\n", f.path.c_str(), double(d));
+                continue;
+            }
+            if (const race::ReplayRecord* chosen = script.choose(d))
+                if (cam.record() != chosen) {
+                    ++uncovered;
+                    if (uncovered <= 8) std::printf("  %s d %.1f: covered shot not kept\n", f.path.c_str(), double(d));
+                }
+        }
+    }
+    std::printf("  %d circuits, %d uncovered positions\n", circuits, uncovered);
+    CHECK(circuits > 30 && uncovered == 0);
+}
+
+// The 32-car grid's behind-the-line placements on a course whose script starts late get the
+// trackside cameras too, not the chase fallback.
+TEST(replay_camera_covers_expanded_grid_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    if (!disc->volume().find("crs/ss_brooklyn")) SKIP("no ss_brooklyn on this disc");
+    const auto* file = disc->volume().find("crs/ss_brooklyn");
+    const Bytes data = disc->volume().read(*file);
+    const course::CourseFile cf = course::CourseFile::parse(data);
+    const race::ReplayScript script = race::ReplayScript::parse(cf.section(data, course::kSlotReplay));
+    const auto session = sim::Session::open(*disc, "ss_brooklyn", std::vector<std::string>(32, "ka_01"));
+    int missing = 0;
+    const gt3r::render::Mat4 body = gt3r::render::Mat4::identity();
+    for (size_t i = 0; i < 32; ++i) {
+        race::CarState car;
+        car.lap = session->cars()[i].lap, car.course_v = session->cars()[i].course_v;
+        race::ReplayCamera cam;
+        race::ViewPose view;
+        if (!cam.pose(script, car, body, view)) ++missing;
+    }
+    std::printf("  ss_brooklyn 32-car grid: %d cars without a replay camera\n", missing);
+    CHECK(session->cars().size() == 32 && missing == 0);
 }

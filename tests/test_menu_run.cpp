@@ -1197,7 +1197,8 @@ TEST(disc_menu_gt_mode_places) {
     CHECK(f.page() == "EventHallRoot");
     f.press({menu::Key::Accept});
     // (the Japanese disc's prize in its own money, a hundred times, its name in its words)
-    CHECK(f.page() == "EventInfoDialog" && f.focus() == "OK" && (f.disc.info().region == "jp" || (f.text_of("prize") == (test::spec_ii(f.disc) ? "3,000" : "600") && f.text_of("label") == "Sunday Cup")));
+    // (the prize: the event's own, scaled by the square root of its field of 8 over the authored 6)
+    CHECK(f.page() == "EventInfoDialog" && f.focus() == "OK" && (f.disc.info().region == "jp" || (f.text_of("prize") == (test::spec_ii(f.disc) ? "3,464" : "693") && f.text_of("label") == "Sunday Cup")));
     f.press({menu::Key::Accept, menu::Key::Accept, menu::Key::Accept});
     std::optional<menu::RaceRequest> race = f.rt->race_request();
     if (entered) {

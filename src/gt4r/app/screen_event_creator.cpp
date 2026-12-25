@@ -8,7 +8,7 @@
 //
 // Pages: the player's events; an event (title, description, banner, ticket, hall, single races or a championship, its car rules,
 // prizes, opponents and races); a race (course, laps, the drivers' skill, its own opponents or the event's, how many race you,
-// the start, tire wear, the grid and your place on it); a lineup (the event's opponents, or a race's own) and a car of it (the
+// the start, the grid and your place on it); a lineup (the event's opponents, or a race's own) and a car of it (the
 // car, its version: as sold, as one of the disc's races fields it, or tuned with parts of your choice; its color and place in
 // the list); the prizes (per place, the champion's bonus, a prize car); a championship's points; the car rules and the list of
 // the cars allowed. "Put back" on an editing page restores what the page opened on.
@@ -227,12 +227,11 @@ private:
                             }
                             break;
                         }
-        // What the disc's races pay at most (the limit for an event's prizes), and whether any race has tire wear.
+        // What the disc's races pay at most (the limit for an event's prizes).
         for (const std::string& label : rows.labels())
             if (std::optional<db::RaceEvent> e = rows.event(label)) {
                 for (size_t k = 0; k < 6; ++k) max_prize_ = std::max<u32>(max_prize_, u32(e->prize[k]) * 100);
                 max_bonus_ = std::max<u32>(max_bonus_, u32(std::max<s16>(e->prize_x2c, 0)) * 100);
-                if (e->bytes.size() > 0x4F && e->bytes[0x4F]) wear_ = true;
             }
         if (!max_prize_) max_prize_ = 100000;
         if (!max_bonus_) max_bonus_ = 100000;
@@ -502,9 +501,6 @@ private:
         }
         r.choice("Start", {"The course's", "Standing", "Rolling"}, size_t(std::clamp(race.start, -1, 1) + 1),
                  [&race, this](size_t i) { race.start = int(i) - 1, dirty_ = true; });
-        if (wear_)
-            r.choice("Tire wear", {"The hall's", "Off", "On"}, size_t(std::clamp(race.wear, -1, 1) + 1),
-                     [&race, this](size_t i) { race.wear = int(i) - 1, dirty_ = true; });
         if (race.cars != 0) {
             r.choice("Qualifying", {"Off", "On"}, race.qualifying ? 1 : 0,
                      [&race, this](size_t i) { race.qualifying = i != 0, dirty_ = true; });
@@ -866,7 +862,7 @@ private:
             if (r.opponent_cars) {
                 line(r.opponent_cars == 2 ? "Opponents use the car you enter this race with." :
                      "Opponents match your entering car's road/racing kind and showroom performance.");
-                line("Racing you sets their number. Skill, start, tires and wear use this event's settings.", colors::kDim);
+                line("Racing you sets their number. Skill, start and tires use this event's settings; tire wear and fuel use Options > Race.", colors::kDim);
                 if (ed_.championship) line("The first round generates the lineup. Later rounds and resumed championships keep it.", colors::kDim);
             } else {
                 line(ed_.championship || r.opponents.empty() ? "It draws from the event's opponents:" : "It draws from its own cars:", colors::kDim);
@@ -1069,7 +1065,6 @@ private:
     std::unique_ptr<menu::Runtime> menus_;
     u32 max_prize_ = 0, max_bonus_ = 0;
     size_t list_room_ = 0;
-    bool wear_ = false;
 
     std::vector<gt3r::data::ModEventDef> events_;
     std::vector<PageState> pages_;

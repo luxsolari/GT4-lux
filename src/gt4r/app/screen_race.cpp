@@ -241,7 +241,8 @@ struct Setup {
     bool solo = false;       // a run alone (a recorded free run's)
     float tod_hour = -1, tod_speed = 0; // ours: `tod=<hour>`, `tod_speed=<x>`: the time of day (RaceStart::tod_hour)
     std::vector<int> opponent_tires; // ours: each opponent's tire kind (RaceStart::opponent_tires)
-    int boost = 0, lan_wear = -1; // ours: the custom race's catch-up and tire wear (RaceStart::boost, ::lan_wear)
+    int boost = 0, lan_wear = -1; // ours: the custom race's catch-up and legacy tire wear (RaceStart::boost, ::lan_wear)
+    std::optional<race::Consumption> fixed_consumption; // ours: the custom race's own rates (RaceStart::consumption)
     std::array<u8, 3> skill{}; // `skill=<arcs>:<braking>:<throttle>`: every opponent's skill percents (sim::ai::Pace::skill_*)
     int save_replay = 0; // `save=1`: the run `replay=N` drove saved as a replay file; `save=N`: the run at its step N
     bool photo_pause = false; // `photo=1`: Select in its replay opens the photo pause (as the Replay Theater's and the photo drive's)
@@ -3615,6 +3616,7 @@ public:
         if (!replaying_) world_->boost(shown_car, h.turbo, h.boost);
         h.tires_on = !replaying_ && !demo && world_->wears_tires() && own;
         for (int w = 0; w < 4; ++w) h.tire_rgb[w] = h.tires_on ? race::tire_color(world_->tire_level(shown_car, w)) : 0;
+        h.telemetry = !h.replay && !menu_scene_ && !gt3_road_ ? world_->telemetry(shown_car) : race::Telemetry{};
         h.pit_command = watched_ && !replaying_ && world_->pit_requested(shown_car);
         h.suggested_gear = replaying_ || watched_ || demo ? -1 : world_->suggested_gear(0);
         h.suggested_blink = h.suggested_gear > 0 && world_->suggested_gear_blinks(0);
@@ -5369,6 +5371,7 @@ public:
             menus_ = chosen->menus, sequence_ = chosen->sequence, attract_ = chosen->attract;
             setup_.sequence = chosen->sequence;
             setup_.is_quick_race = chosen->quick_race;
+            if (chosen->consumption) setup_.fixed_consumption = *chosen->consumption;
             if (chosen->online) {
                 const Setup env = setup_from_env(); // (a scripted run: `drive`, `view`, `skip`, `hud`, `pit`)
                 setup_.auto_drive = setup_.auto_drive || env.auto_drive, setup_.view = env.view, setup_.hud = env.hud, setup_.pit = env.pit;
@@ -6837,6 +6840,8 @@ private:
         }
         if (!icons.empty()) race_->draw_icons(ui, RaceHud::canvas(), icons);
         hud_->draw_strip(hud_->word("RaceMonitorToolTip1"));
+        race_->fill(hud_state_, *hud_);
+        hud_->draw_monitor_telemetry(hud_state_, 1.0f);
     }
 
     // The B-spec commands' panel (the movie's PACEPANEL, 0x3DB520): the pace's, the overtake's and the pit's keys lit, the word of
@@ -9085,8 +9090,9 @@ private:
     void select_consumption(App& app) {
         race::Consumption values;
         if (setup_.online) values = setup_.online->rules.consumption;
-        else if (!setup_.is_quick_race && app.db() && !app.db()->prologue()) {
-            if (sequence_ == "single_race") values = race::Consumption::load(app.config(), "arcade");
+        else if (setup_.fixed_consumption) values = *setup_.fixed_consumption;
+        else if (app.db() && !app.db()->prologue()) {
+            if (sequence_.empty() || sequence_ == "single_race") values = race::Consumption::load(app.config(), "arcade");
             else if (sequence_ == "solo_event" || sequence_ == "championship" || sequence_ == "practice")
                 values = race::Consumption::load(app.config(), "races");
         }

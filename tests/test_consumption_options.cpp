@@ -29,6 +29,7 @@ TEST(consumption_native_options_disc) {
             if (!tire_row) continue;
             const auto tires = tire_row->child("OptionMenu");
             const auto fuel = pane->child("FuelRate")->child("OptionMenu");
+            if (std::string(name) == "ArcadeRoot") CHECK(!pane->child("TireDamage") || !pane->child("TireDamage")->visible());
             f.rt->set_focus(*page, tires);
             f.press({menu::Key::Accept, menu::Key::Down, menu::Key::Down, menu::Key::Down, menu::Key::Down, menu::Key::Accept});
             CHECK(tires->index() == 4); // 2x

@@ -21,14 +21,16 @@
 // A custom race: `page=custom` (or `race=<saved name>`) with `course=<label>`, `car`, `paint`, `mt`, `laps=<n>`, `place=<n>` (1
 // pole), `grid=<car>:<paint>[:<skill>]/...` (the opponents; skill 0 Beginner .. 4 Expert or its name, 3 Professional when not given; `grid=none` none), `order=listed|fastest|slowest|random`, `fill=<level>` (drawn as Arcade draws them), `save=<name>`, `start`;
 // ours past those: `catchup=off|weak|strong` (or 0 .. 2), `ocars=any|class|model`, `qualify=1`, `tire=<kind>` (1, 3 .. 10),
-// `otire=own`, `wear=0|1|2`, `tod=track|dawn|morning|midday|evening|sunset|dusk|twilight|night`, `tspeed=0 .. 6`.
+// `otire=own`, `wear_rate=<original|off|0.5|1|2|3|5|10>`, `fuel_rate=<the same>` (the older `wear=0|1|2` maps Off/1x/2x),
+// `tod=track|dawn|morning|midday|evening|sunset|dusk|twilight|night`, `tspeed=0 .. 6`.
 //
 // The custom race (the list's first item): any course, the laps, the player's car, color and place, none or up to 31 opponents on a
 // circuit (a course whose own field, MCourseData.GetMaxCarNum, is 6), else up to the course's own field, each any car and color. It runs as Arcade's single race on its row sample_entry_6 (its
 // start and drivers), the entry table as doGame leaves it. Ours on top of it, each from the game's own systems where it has one:
 // a skill per opponent (race/pace), the online races' boost as a catch-up (net::lan_boost), the opponents' cars by a rule
 // (class_pool: the player's car's kind and evaluation), Free Qualify before the race setting the grid, the tire kinds per car
-// and the online races' tire wear (net::lan_wear), and a time of day on a daytime course (race/time_of_day.h). The page draws
+// and independent tire-wear and fuel-consumption rates (race/consumption), and a time of day on a daytime course
+// (race/time_of_day.h). The page draws
 // in two columns (render_custom): the race's rows under the course's logo and map, the lineup in start order with the cars'
 // pictures (piece_pictures.h), and the buttons.
 // "Fill the grid like Arcade" draws the opponents with Arcade's own set_enemy_cars at a level of -10 .. 10. Saved under a name
@@ -52,6 +54,7 @@
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/save_editor.h"
+#include "gt4r/race/consumption.h"
 #include "gt4r/race/drive_camera.h"
 #include "gt4r/race/time_of_day.h"
 #include "gt4r/race/opponent_class.h"
@@ -187,8 +190,6 @@ const char* tire_name(int kind) {
         if (k == kind) return n;
     return "Arcade's choice";
 }
-// The tire wear: Gran Turismo 4's online races' (net::lan_wear: 0x354F30's settings 1 and 2) or none.
-constexpr const char* kWearNames[] = {"Off", "On", "Heavy"};
 constexpr int kDefaultSkill = 3;
 int skill_of(const std::string& t) { // a number (0 Beginner .. 4 Expert) or a name; "" the default
     if (t.empty()) return kDefaultSkill;
@@ -211,7 +212,7 @@ struct CustomRace {
     bool qualifying = false; // a Free Qualify before the race (the grid by best laps)
     int tire = -1;           // the player's tire kind (kTireKinds; -1 Arcade's choice)
     bool own_tires = false;  // each opponent its own kind (road cars Sports: Medium, race cars Racing: Hard), else the player's
-    int wear = 0;            // kWearNames
+    race::Consumption consumption; // independent tire-wear and fuel-consumption rates
     int tod = 0, tod_speed = 0; // the time of day (race::time_name: 0 the course's own) and the clock's speed (race::speed_name)
     PickedCar car;
     std::vector<PickedCar> opponents;
@@ -249,7 +250,7 @@ struct CustomRace {
         qualifying = get("qualifying") == "on";
         tire = get("tires").empty() || get("tires") == "arcade" ? -1 : std::clamp(std::atoi(get("tires").c_str()), 0, 10);
         own_tires = get("opponent_tires") == "own";
-        wear = get("tire_wear") == "heavy" ? 2 : get("tire_wear") == "on" ? 1 : 0;
+        consumption = race::Consumption::load_migrating(cfg, section.c_str());
         tod = 0, tod_speed = 0;
         for (int i = 0; i < race::kTimeCount; ++i)
             if (get("time_of_day") == race::time_key(i)) tod = i;
@@ -272,7 +273,7 @@ struct CustomRace {
         cfg.set(section, "qualifying", qualifying ? "on" : "off");
         cfg.set(section, "tires", tire < 0 ? std::string("arcade") : std::to_string(tire));
         cfg.set(section, "opponent_tires", own_tires ? "own" : "same");
-        cfg.set(section, "tire_wear", wear == 2 ? "heavy" : wear == 1 ? "on" : "off");
+        consumption.store(cfg, section.c_str());
         cfg.set(section, "time_of_day", race::time_key(tod)), cfg.set(section, "time_speed", std::to_string(int(race::speed_value(tod_speed))));
         cfg.set(section, "opponents", std::to_string(opponents.size()));
         for (size_t k = 0; k < opponents.size(); ++k)
@@ -407,7 +408,7 @@ public:
             line("Tires", colors::kText);
             line("Arcade puts one kind on every car: the one chosen for yours. \"Each its own kind\" puts Sports: Medium on the road cars and Racing: Hard on the race cars among the opponents.", colors::kDim);
             y += 6;
-            line("Tire wear is Gran Turismo 4's own: On as its Gran Turismo mode races and online races have it, Heavy as its online races' second setting. New tires take about 15 km to reach their full grip; they lose it only in long races, sooner on Heavy. Dirt and snow courses take their own tires.", colors::kDim);
+            line("Tire wear and fuel consumption are independent rates: Original uses the race's rules, Off disables the wear or fuel use, and 0.5x through 10x scales it. A positive tire rate enables wear even in a race without it; new tires take about 15 km to reach full grip. Dirt and snow courses take their own tires.", colors::kDim);
         }
         if (p.kind == Page::Setup) {
             line("The event's entry rules are not asked for. The results are not kept in your game.", colors::kDim);
@@ -621,7 +622,11 @@ private:
             for (const auto& [k, n] : kTireKinds) kinds.push_back({std::to_string(k), n});
             r.pick("Your tires", kinds, std::to_string(custom_.tire), [this](const std::string& v) { custom_.tire = std::atoi(v.c_str()), keep_custom(); });
             r.choice("Opponents' tires", {"The same as yours", "Each its own kind"}, custom_.own_tires ? 1 : 0, [this](size_t i) { custom_.own_tires = i == 1, keep_custom(); });
-            r.choice("Tire wear", {kWearNames, kWearNames + 3}, size_t(std::clamp(custom_.wear, 0, 2)), [this](size_t i) { custom_.wear = int(i), keep_custom(); });
+            const std::vector<std::string> rates(std::begin(race::Consumption::labels), std::end(race::Consumption::labels));
+            r.choice("Tire wear", rates, size_t(race::Consumption::index(custom_.consumption.tires)),
+                     [this](size_t i) { custom_.consumption.tires = race::Consumption::rates[i], keep_custom(); });
+            r.choice("Fuel consumption", rates, size_t(race::Consumption::index(custom_.consumption.fuel)),
+                     [this](size_t i) { custom_.consumption.fuel = race::Consumption::rates[i], keep_custom(); });
             return;
         }
         // The setup.
@@ -858,7 +863,12 @@ private:
             if (course_night(custom_.course)) return "The course's own";
             return custom_.tod == 0 && custom_.tod_speed > 0 ? std::string("Midday") : race::time_name(custom_.tod);
         case CRow::TimeSpeed: return course_night(custom_.course) ? std::string("Off") : race::speed_name(custom_.tod_speed);
-        case CRow::Tires: return std::string(tire_name(custom_.tire)) + (custom_.wear ? std::string(", wear ") + kWearNames[std::clamp(custom_.wear, 0, 2)] : std::string());
+        case CRow::Tires: {
+            std::string v = tire_name(custom_.tire);
+            if (custom_.consumption.tires != -1) v += std::string(", wear ") + race::Consumption::labels[race::Consumption::index(custom_.consumption.tires)];
+            if (custom_.consumption.fuel != -1) v += std::string(", fuel ") + race::Consumption::labels[race::Consumption::index(custom_.consumption.fuel)];
+            return v;
+        }
         case CRow::Qualifying: return field_size(custom_.course) <= 1 ? std::string("Off (one car)") : custom_.qualifying ? "On" : "Off";
         case CRow::Opponents: return field_size(custom_.course) <= 1 ? std::string("None on this course") : std::to_string(custom_.opponents.size());
         case CRow::Place:
@@ -895,7 +905,7 @@ private:
         case CRow::Grid: return lineup_[size_t(r.grid)] < 0 ? "{Cross}: your car" : "{Left/Right}: skill  {Cross}: its car";
         case CRow::Save: return "{Cross}: keep it under a name";
         case CRow::Delete: return delete_armed_ ? "{Cross}: delete it" : "{Cross}: delete this saved race";
-        case CRow::Tires: return "{Cross}: the tires and their wear";
+        case CRow::Tires: return "{Cross}: the tires, tire wear and fuel consumption";
         case CRow::TimeOfDay: return course_night(custom_.course) ? "This course has its own night" : "{Left/Right}: change  (the race's light and the cars' lamps)";
         case CRow::TimeSpeed: return "{Left/Right}: change  (the clock against the race's: x60 an hour a minute)";
         case CRow::Qualifying: return "{Left/Right}: change  (choose Qualifying on the pre-race page; Exit returns to that page)";
@@ -1264,10 +1274,12 @@ private:
                 s.tod_hour = custom_.tod > 0 ? race::time_hour(custom_.tod) : 12.0f; // (a moving clock from the course's own: midday)
                 s.tod_speed = race::speed_value(custom_.tod_speed);
             }
-            s.lan_wear = custom_.wear > 0 ? custom_.wear : -1;
+            s.consumption = custom_.consumption;
             if (custom_.own_tires && !loose)
                 for (int i = 1; i <= n; ++i) s.opponent_tires.push_back(race_tires(custom_.opponents[size_t(i - 1)].label) ? 7 : 4);
-            LOG_INFO("Quick race: tires %s (kind %d), the opponents' %s, wear %s", tire_name(custom_.tire), q.tire, custom_.own_tires ? "their own" : "the same", kWearNames[std::clamp(custom_.wear, 0, 2)]);
+            LOG_INFO("Quick race: tires %s (kind %d), the opponents' %s, tire wear %s, fuel %s", tire_name(custom_.tire), q.tire,
+                     custom_.own_tires ? "their own" : "the same", race::Consumption::labels[race::Consumption::index(custom_.consumption.tires)],
+                     race::Consumption::labels[race::Consumption::index(custom_.consumption.fuel)]);
             s.skills.assign(size_t(n) + 1, {100, 100, 100});
             for (int i = 1; i <= n; ++i) {
                 const Skill& k = kSkills[custom_.skill(size_t(i - 1))];
@@ -1628,7 +1640,9 @@ private:
             } else if (k == "tspeed") custom_.tod_speed = std::clamp(std::atoi(v.c_str()), 0, race::kSpeedCount - 1);
             else if (k == "tire") custom_.tire = v == "arcade" ? -1 : std::atoi(v.c_str());
             else if (k == "otire") custom_.own_tires = v == "own" || v == "1";
-            else if (k == "wear") custom_.wear = std::clamp(std::atoi(v.c_str()), 0, 2);
+            else if (k == "wear_rate") custom_.consumption.tires = race::Consumption::parse(v);
+            else if (k == "fuel_rate") custom_.consumption.fuel = race::Consumption::parse(v);
+            else if (k == "wear") custom_.consumption.tires = race::Consumption::legacy_tire_wear(v);
             else if (k == "qualify") custom_.qualifying = v != "0" && v != "off";
             else if (k == "ocars") ocars = opponent_cars_of(v);
             else if (k == "race") {

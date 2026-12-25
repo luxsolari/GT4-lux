@@ -17,6 +17,7 @@
 #include "gt4r/audio/your_music.h"
 #include "gt4r/disc/disc.h"
 #include "gt4r/formats/db/specdb.h"
+#include "gt4r/race/consumption.h"
 #include "gt4r/race/course_ahead.h"
 #include "gt4r/race/replay_effects.h"
 #include "gt4r/settings/run_mode.h"
@@ -641,8 +642,10 @@ struct RaceStart {
     // throttle over the event's (sim::ai::Pace::skill_*; 100 the event's own). Empty: none.
     std::vector<std::array<u8, 3>> skills;
     // Ours (the custom race): the catch-up, as Gran Turismo 4's own online races have it (net::lan_boost: 0 none, 1 and 2 the
-    // cars behind hurried), and the tire wear (net::lan_wear: -1 the race's own, 0 none, 1 and 2).
+    // cars behind hurried), and the legacy tire wear (net::lan_wear: -1 the race's own, 0 none, 1 and 2).
     int boost = 0, lan_wear = -1;
+    // Ours (the custom race): its independent tire-wear and fuel-consumption rates; none: the race's own.
+    std::optional<race::Consumption> consumption;
     // Ours (the custom race): a qualifying grid policy; the player chooses Free Qualify on the pre-race page.
     bool qualifying = false;
     // Ours (the custom race): each opponent's tire kind (0 .. 10, by the opponent's number; -1 the race's choice), when the

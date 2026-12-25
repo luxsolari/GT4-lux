@@ -385,6 +385,7 @@ struct RaceHud::Impl {
     void draw_bspec(const HudState& s, const std::string& help);
     void draw_fuel(const HudState& s, const DisplayPlace& place);
     void draw_level(const DisplayPlace& place, float level, u32 tint, float opacity);
+    void draw_telemetry_strip(const HudState& s, const DisplayPlace& anchor, float opacity);
     void draw_tooltip(const std::string& words, float opacity);
     // Text in GT4's menu layout with the pad's buttons ("%Bc"), from (x, baseline y).
     void draw_menu_text(const char* font_name, int variant, float x, float y, gt3r::text::HAlign align, u32 color, float opacity, const std::string& s,
@@ -1065,6 +1066,41 @@ void RaceHud::draw_monitor_tires(float x0, float y0, float opacity, const HudSta
     impl_->draw_fuel(t, {0, int(x0) + 60, int(y0) + 44, 86, 11, 0, 0});
 }
 
+// Ours: the live telemetry strip: a dark GT4-style plate with three rows (fuel per lap, estimated
+// laps left on the tank, tire wear per lap). Unknown rows show "--".
+void RaceHud::Impl::draw_telemetry_strip(const HudState& s, const DisplayPlace& anchor, float opacity) {
+    if (!s.telemetry.any_known() || opacity <= 0) return;
+    constexpr float kW = 176, kH = 52;
+    const DisplayRect at = race::place_rect(anchor, kW, kH, true);
+    fill(at, 0, 0, 0, 0.62f * opacity);
+    // A thin meters-blue rule at the top of the plate.
+    fill({at.x, at.y, at.w, 1.5f}, u8(kMeterBlue), u8(kMeterBlue >> 8), u8(kMeterBlue >> 16), opacity);
+    const FontSpec f = font("hm_16", 88, 1);
+    if (!f.font) return;
+    const struct {
+        const char* label;
+        std::string value;
+    } rows[3] = {{"FUEL", race::telemetry_fuel_text(s.telemetry)},
+                 {"RANGE", race::telemetry_range_text(s.telemetry)},
+                 {"TYRE", race::telemetry_tire_text(s.telemetry)}};
+    for (int i = 0; i < 3; ++i) {
+        const float baseline = at.y + 17.0f + float(i) * 13.0f;
+        draw_text(f, at.x + 7.0f, baseline, 0, kTextGray, opacity, rows[i].label);
+        draw_text(f, at.x + at.w - 7.0f, baseline, kEndsAtPen, kMeterBlue, opacity, rows[i].value);
+    }
+}
+
+void RaceHud::draw_telemetry(const HudState& s, float right, float top, float opacity) {
+    if (!ready()) return;
+    const DisplayPlace anchor{0, s32(right), s32(top), 0, 0, 13, 0};
+    impl_->draw_telemetry_strip(s, anchor, opacity);
+}
+
+void RaceHud::draw_monitor_telemetry(const HudState& s, float opacity) {
+    if (!ready()) return;
+    impl_->draw_telemetry_strip(s, {0, 624, 56, 0, 0, 13, 0}, opacity);
+}
+
 void RaceHud::draw_map_box(float x0, float y0, float w, float h, std::span<const Letter> cars, size_t lit, float opacity) {
     Impl& m = *impl_;
     if (!m.map_texture || opacity <= 0) return;
@@ -1622,9 +1658,11 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
     draw_car_name(s.show_meter);
     if (s.bspec && !s.replay) {
         impl_->draw_bspec(s, s.tooltip.empty() ? word("Tool Tip1") : s.tooltip);
+        impl_->draw_telemetry_strip(s, {0, 624, 148, 0, 0, 13, 0}, s.opacity);
         return;
     }
     if (!s.tooltip.empty() && !s.replay) impl_->draw_tooltip(s.tooltip, s.opacity);
+    impl_->draw_telemetry_strip(s, {0, 624, 148, 0, 0, 13, 0}, s.opacity);
     if (!s.show_meter) return;
     if (s.hybrid) impl_->draw_hybrid_panel(s);
     else if (s.driver_view) impl_->draw_driver_panel(s);

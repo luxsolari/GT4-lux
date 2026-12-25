@@ -1,5 +1,6 @@
 #pragma once
 #include "gt4r/race/consumption.h"
+#include "gt4r/race/telemetry.h"
 
 // A race's world as the Drive screen shows it: the course, the cars on the simulation behind
 // race/simulation.h, their sounds, and everything the view draws around them (the sun, the lamps'
@@ -682,6 +683,8 @@ public:
     bool stepless(size_t i) const { return session_ && i < car_visuals_.size() && session_->gt4_record(i).drive.d.kind == 1; }
     // A car's fuel left as a share of its tank (1 without a tank).
     float fuel_share(size_t i) const;
+    // Live consumption telemetry of a car (fuel per lap, laps left on the tank, tire wear per lap).
+    race::Telemetry telemetry(size_t car) const;
     std::optional<float> nitrous_share(size_t i) const;
     // A car's top speed as the program estimates it from the gearing (P +0xFD8, m/s; 0 not known): the
     // speedometer's face.

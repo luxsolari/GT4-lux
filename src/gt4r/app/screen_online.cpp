@@ -182,7 +182,7 @@ public:
             else if (k == "players") players_ = std::clamp(std::atoi(v.c_str()), 1, net::kMaxLobbyPlayers);
             else if (k == "course") course_ = v;
             else if (k == "laps") rules_.laps = std::clamp(std::atoi(v.c_str()), 1, 99);
-            else if (k == "wear") rules_.tire_wear = v != "0";
+            else if (k == "wear") rules_.consumption.tires = race::Consumption::legacy_tire_wear(v);
             else if (k == "wear_rate") rules_.consumption.tires = race::Consumption::parse(v);
             else if (k == "fuel_rate") rules_.consumption.fuel = race::Consumption::parse(v);
             else if (k == "boost") rules_.boost = std::atoi(v.c_str());
@@ -203,6 +203,7 @@ public:
             return;
         }
         net::Lobby& l = net::lobby();
+        rules_.tire_wear = rules_.consumption.tires > 0;
         if (const std::string why = online_livery(app, c); !why.empty()) LOG_WARN("Online script: %s", why.c_str());
         c.digest = l.digest_car(c);
         if (!c.digest) {

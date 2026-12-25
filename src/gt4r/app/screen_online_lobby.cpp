@@ -297,6 +297,7 @@ private:
     }
     void settings_changed() override {
         rules_.laps = laps_, rules_.ghost_ping_ms = ghost_ms_;
+        rules_.tire_wear = rules_.consumption.tires > 0; // legacy on/off field for other builds
         announce();
         push_cpu();
         if (page_ == Page::Cars) car_pages_.refresh();
@@ -328,11 +329,11 @@ private:
             break;
         case kWear:
             r = lobby_row_of(kWear, "Tire wear", race::Consumption::labels[race::Consumption::index(race.consumption.tires)], host, host,
-                             race.consumption.tires < 0 ? (race.tire_wear ? "Original: wear on" : "Original: wear off") : "Host's rate for every car");
+                             race.consumption.tires < 0 ? "Original: no wear" : "Host's rate for every car");
             break;
         case kFuel:
             r = lobby_row_of(kFuel, "Fuel consumption", race::Consumption::labels[race::Consumption::index(race.consumption.fuel)], host, host,
-                             "Host's rate for every car");
+                             race.consumption.fuel < 0 ? "Original: the game's rules" : "Host's rate for every car");
             break;
         case kBoost: r = lobby_row_of(kBoost, "Boost", kBoostNames[std::clamp(race.boost, 0, 2)], host, host); break;
         case kRules:
@@ -1343,8 +1344,8 @@ private:
         limits_.drive = u8(std::clamp(number("drive", 0), 0, net::kDriveRules));
         limits_.aspiration = u8(std::clamp(number("aspiration", 0), 0, net::kAspirationRules));
         limits_.tires = u16(number("allowed_tires", net::kAllTires) & net::kAllTires);
-        rules_.tire_wear = number("tire_wear", 0) != 0;
-        rules_.consumption = race::Consumption::load(cfg, "online");
+        rules_.consumption = race::Consumption::load_online(cfg);
+        rules_.tire_wear = rules_.consumption.tires > 0;
         rules_.boost = std::clamp(number("boost", 0), 0, 2);
         rules_.laps = laps_, rules_.ghost_ping_ms = ghost_ms_;
         automatic_ = cfg.get("online", "gearbox").value_or("at") != "mt";
@@ -1391,7 +1392,7 @@ private:
         cfg.set("online", "drive", std::to_string(limits_.drive));
         cfg.set("online", "aspiration", std::to_string(limits_.aspiration));
         cfg.set("online", "allowed_tires", std::to_string(limits_.tires));
-        flag("tire_wear", rules_.tire_wear);
+        cfg.remove("online", "tire_wear"); // (migrated to tire_wear_rate)
         cfg.set("online", "tire_wear_rate", race::Consumption::values[race::Consumption::index(rules_.consumption.tires)]);
         cfg.set("online", "fuel_consumption_rate", race::Consumption::values[race::Consumption::index(rules_.consumption.fuel)]);
         cfg.set("online", "boost", std::to_string(rules_.boost));

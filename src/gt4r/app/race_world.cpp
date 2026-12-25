@@ -2020,6 +2020,11 @@ float RaceWorld::fuel_share(size_t i) const {
     return tank > 0 ? std::clamp(session_->fuel(i) / tank, 0.0f, 1.0f) : 1.0f;
 }
 
+race::Telemetry RaceWorld::telemetry(size_t car) const {
+    if (!session_ || car >= car_visuals_.size()) return {};
+    return race::telemetry_from_session(*session_, car, lap_length(), counts_fuel_);
+}
+
 std::optional<float> RaceWorld::nitrous_share(size_t i) const {
     if (!session_ || !session_->gt4_rules() || i >= session_->cars().size()) return std::nullopt;
     const auto& fuel = session_->gt4_record(i).drive.fuel;

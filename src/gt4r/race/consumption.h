@@ -27,6 +27,34 @@ struct Consumption {
         return {parse(config.get(section, "tire_wear_rate").value_or("original")),
                 parse(config.get(section, "fuel_consumption_rate").value_or("original"))};
     }
+    // The older on/off/heavy tire-wear setting (quick races, online lobbies) as a rate:
+    // Off is Off, On is 1x, Heavy is 2x; anything else stays Original.
+    static int legacy_tire_wear(const std::string& value) {
+        if (value == "off" || value == "0") return 0;
+        if (value == "on" || value == "1" || value == "true") return 2;
+        if (value == "heavy" || value == "2") return 4;
+        return -1;
+    }
+    // Reads the independent rates, migrating a section that only has the legacy `tire_wear`
+    // key to `tire_wear_rate`. The next write stores only the rate keys.
+    static Consumption load_migrating(const gt3r::IniDocument& config, const char* section) {
+        Consumption c = load(config, section);
+        if (!config.get(section, "tire_wear_rate"))
+            if (const auto legacy = config.get(section, "tire_wear")) c.tires = legacy_tire_wear(*legacy);
+        return c;
+    }
+    // Online has no rules of its own to keep: Original is no wear there. A lobby saved while the
+    // rates still sat beside the `tire_wear` flag (flag on, rate "original") keeps its wear as 1x.
+    // Online saves remove the flag, so this applies once.
+    static Consumption load_online(const gt3r::IniDocument& config) {
+        Consumption c = load_migrating(config, "online");
+        if (c.tires < 0 && config.get("online", "tire_wear").value_or("0") == "1") c.tires = 2;
+        return c;
+    }
+    void store(gt3r::IniDocument& config, const char* section) const {
+        config.set(section, "tire_wear_rate", values[index(tires)]);
+        config.set(section, "fuel_consumption_rate", values[index(fuel)]);
+    }
     static Consumption from(const std::map<std::string, menu::OptionValue>& options) {
         const auto read = [&](const char* key) {
             const auto it = options.find(key);
