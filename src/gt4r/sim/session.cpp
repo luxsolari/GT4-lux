@@ -1528,7 +1528,7 @@ course::Runway::Place extended_grid_place(const RoadGround& ground, std::span<co
     };
     if (ground.distance_along(side.pos, side_v)) {
         direction = along_gate(side_v);
-        if (ground.road_middle(side_v, material, side.pos, center, nullptr, true))
+        if (ground.track_middle(side_v, material, side.pos, center))
             offset = (side.pos.x - center.x) * direction.z - (side.pos.z - center.z) * direction.x;
     }
     const float v = tail_v - 10.0f * float(size_t(place) - grid.size() + 1);
@@ -1544,7 +1544,7 @@ course::Runway::Place extended_grid_place(const RoadGround& ground, std::span<co
         direction = along_gate(at_v);
         middle.y = tail.pos.y; // choose the start's road level, not a bridge above it
         float road_width = 0;
-        if (!ground.road_middle(at_v, material, middle, center, &road_width, true)) continue;
+        if (!ground.track_middle(at_v, material, middle, center, &road_width)) continue;
         const float side_room = std::max(0.0f, road_width * 0.5f - width * 0.5f - 0.6f);
         const float lateral = std::clamp(offset, -side_room, side_room);
         for (float share : {1.0f, 0.5f, 0.0f}) {
