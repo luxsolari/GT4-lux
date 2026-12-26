@@ -1,5 +1,6 @@
 // Gran Turismo 4's own routines of a car's start (rules_start.h).
 
+#include <algorithm>
 #include "gt4r/sim/rules_start.h"
 
 #include "gt4r/sim/rules_fuel.h"
@@ -67,6 +68,7 @@ StartTables start_tables(const Program& program) {
 }
 
 int rolling_start_distance(int offset, int spacing, int count, int place) { return offset + (count - place - 1) * spacing; }
+int rolling_start_offset(int offset, int spacing, int count) { return offset - std::max(0, count - 6) * spacing; }
 
 void moving_start(ex::Car& c, DriveExtra& x, F v, bool computer) {
     const DrivelineBlock& d = x.d;

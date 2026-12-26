@@ -728,3 +728,14 @@ TEST(race_first_line_one_place_grid_disc) {
     }
     CHECK(checked);
 }
+
+// A narrow stretch behind the line is stepped over, not the end of the grid: the long circuits hold
+// the whole field.
+TEST(race_standing_grid_full_field_past_narrow_stretch_disc) {
+    Disc* disc = test::spec_ii_disc();
+    if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
+    for (const char* course : {"trialmt", "r_paris_tarmac", "yosemite_dirt"}) {
+        const std::unique_ptr<sim::Session> s = sim::Session::open(*disc, course, std::vector<std::string>(32, "ka_01"));
+        CHECK(s && s->cars().size() == 32);
+    }
+}

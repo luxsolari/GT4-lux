@@ -9,7 +9,6 @@
 #include "gt4r/race/replay_effects.h"
 #include "gt4r/race/replay_script.h"
 #include "gt4r/race/replay_view.h"
-#include "gt4r/sim/session.h"
 #include "gt4r/sim/step_rate.h"
 #include "race/sun_glare.h"
 #include "test_framework.h"
@@ -538,8 +537,8 @@ TEST(replay_camera_covers_every_course_disc) {
     CHECK(circuits > 30 && uncovered == 0);
 }
 
-// The 32-car grid's behind-the-line placements on a course whose script starts late get the
-// trackside cameras too, not the chase fallback.
+// Places behind the line, where a 32-car grid's tail stands, get the trackside cameras too on a
+// course whose script starts late, not the chase fallback.
 TEST(replay_camera_covers_expanded_grid_disc) {
     Disc* disc = test::spec_ii_disc();
     if (!disc) SKIP("needs Gran Turismo 4 Spec II (GT4R_DISC)");
@@ -548,16 +547,16 @@ TEST(replay_camera_covers_expanded_grid_disc) {
     const Bytes data = disc->volume().read(*file);
     const course::CourseFile cf = course::CourseFile::parse(data);
     const race::ReplayScript script = race::ReplayScript::parse(cf.section(data, course::kSlotReplay));
-    const auto session = sim::Session::open(*disc, "ss_brooklyn", std::vector<std::string>(32, "ka_01"));
+    // (The course itself holds no such grid: the places are the tail's distances, 10 m apart.)
     int missing = 0;
     const gt3r::render::Mat4 body = gt3r::render::Mat4::identity();
-    for (size_t i = 0; i < 32; ++i) {
+    for (int i = 0; i < 32; ++i) {
         race::CarState car;
-        car.lap = session->cars()[i].lap, car.course_v = session->cars()[i].course_v;
+        car.lap = -1, car.course_v = script.lap_length - 10.0f * float(i + 1);
         race::ReplayCamera cam;
         race::ViewPose view;
         if (!cam.pose(script, car, body, view)) ++missing;
     }
-    std::printf("  ss_brooklyn 32-car grid: %d cars without a replay camera\n", missing);
-    CHECK(session->cars().size() == 32 && missing == 0);
+    std::printf("  ss_brooklyn behind the line: %d places without a replay camera\n", missing);
+    CHECK(missing == 0);
 }

@@ -1,5 +1,22 @@
 # Journal
 
+## 2026-12-25 — Full 32 on long courses; large-field replays checked (branch `large-grid`)
+
+- `build_start_grid` gave up at the first unusable stretch; it now steps back over up to 250 m (`kGridMaxGap`). Sweep: 88 of 111 courses take 32 (was 79); the other 23 stay at 1, 2 or 6.
+- Replays above 8 cars already work: the port's `WREC` record has no 8-car limit. Only the card-format `RPLD` copy is skipped. 32-car trialmt: scripted save, file playback to its end, and `replay=1500,check=1` equal in every bit. Not tried through the Save Replay menu or Replay Theater.
+- Verified: no-disc 564 run and Spec II 958 run, only the 11 known input check failures; a temporary 32-car e2e sweep drove all 111 courses.
+- Open: tails far behind the line (hongkong about 1.1 km); replays saved by the earlier playtest build may not reproduce, as grid places changed.
+- Playtest build: `gt4r-large-grid-2.exe` (the first one was running). Fixes uncommitted.
+
+## 2026-12-25 — Port PR 818's adaptive start grid and replay guard (branch `large-grid`, worktree `../gt4-revisited-grid`)
+
+- Cherry-picked 19WAS85's replay guard and grid commits with authorship (`-x`). Not taken: tire wear/fuel, GT Mode settings. PR 429 (classes included) was already in HEAD.
+- Kept from ours: the rolling-start maths (now `rules::rolling_start_offset`), the driving-line heading on extended places (theirs was up to 20 degrees off on tsukuba/mini/laguna), `extended_grid_place` for non-GT4 rules only.
+- `replay_camera_covers_expanded_grid_disc` now checks distances behind the line: `ss_brooklyn` holds 1 car under the new rule.
+- Verified: Release build; no-disc 564 run and Spec II disc 957 run, only the 11 known input check failures. `gt4tool sweep grid cars=32`, 111 courses: 0 errors, 79 full, 32 trimmed (before: 28 errors, 83 full; includes courses menus never expand).
+- Open: play-testing; trimmed fields with championship points/prizes not checked; trims such as trialmt 32 to 18 need a look.
+- Playtest build: `E:/Console games/GT4-Revisited/gt4r-large-grid.exe`. The last fixes are uncommitted.
+
 ## 2026-12-25 — Merge upstream GT4 and GT3 Revisited
 
 - Merged upstream `ecdaa204` (35 commits); engine at upstream `628077a` merged into the fork.

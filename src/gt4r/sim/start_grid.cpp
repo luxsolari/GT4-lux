@@ -17,6 +17,7 @@ constexpr float kGridLevelTolerance = 3.0f;
 constexpr float kGridHeadingStep = 2.0f;
 constexpr int kGridWallShiftRetries = 4;
 constexpr int kGridRowRetries = 8;
+constexpr float kGridMaxGap = 250.0f; // metres of unusable road the extension steps over before giving up
 
 bool paved_surface(int m) { return m == 0 || m == 1 || (m >= 7 && m <= 12); }
 
@@ -302,6 +303,7 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
         return true;
     };
 
+    float gap = 0.0f;
     while (result.places.size() < size_t(request.needed)) {
         bool placed = false;
         for (int attempt = 0; attempt <= kGridRowRetries && !placed; ++attempt) {
@@ -313,7 +315,7 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
                 Reference pair_ref[2];
                 const PairStatus ps = make_two_lane(*ground, length, way, material, half_width, v_center, lane_along, lane_lat,
                                                     lane_ref_width, col_anchor, pair_place, pair_ref);
-                if (ps == PairStatus::Empty) return result;
+                if (ps == PairStatus::Empty) continue; // (too narrow here: further back)
                 if (ps == PairStatus::Stop) break;
                 if (ps == PairStatus::SwitchSingle) {
                     single_file = true;
@@ -335,7 +337,6 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
             course::Runway::Place place;
             Reference ref;
             const PlaceStatus st = place_at(*ground, v_center, material, row_anchor, lane_lat[0], lane_ref_width[0], half_width, place, ref);
-            if (st == PlaceStatus::Empty) return result;
             if (st != PlaceStatus::Ok) continue;
             if (!clear_of(place, ref, nullptr)) continue;
             result.places.push_back(place);
@@ -344,7 +345,14 @@ StartGridResult build_start_grid(const StartGridRequest& request) {
             prev_center_v = v_center;
             placed = true;
         }
-        if (!placed) break;
+        if (placed) {
+            gap = 0.0f;
+            continue;
+        }
+        // A narrow or walled stretch holds no row: step a row further back and carry on behind it.
+        gap += row_step;
+        if (gap > kGridMaxGap || (way == 1 && prev_center_v - row_step < 0.0f)) break;
+        prev_center_v = wrap_distance(prev_center_v - row_step, length, way);
     }
     return result;
 }

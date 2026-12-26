@@ -326,13 +326,28 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             at = road_->grid[size_t(want)]; // (the place as the road has it: the set-up's query finds the road from 5 m above)
         } else if (gt4_rules_ && size_t(want) < extended.size()) {
             at = extended[size_t(want)];
+            // Authored driving arcs give the tangent where the course has them; gates can be oblique.
+            // The place is a nose anchor: read the line at the body's centre and turn the car about it,
+            // so the footprint the builder checked stays where it was.
+            const ai::CourseLines* lines = options ? options->grid_lines : nullptr;
+            if (const int line = lines ? lines->resolve(ai::CourseLines::kMain) : -1; line >= 0) {
+                const float front = cars_[i].p.body_front.host();
+                const float x = at.pos.x - front * std::sin(at.heading), z = at.pos.z - front * std::cos(at.heading);
+                const F point[3] = {F(x), F(at.pos.y), F(z)};
+                bool found = false;
+                const float distance = ground_->course_distance(point, -1, &found).host();
+                if (found) {
+                    at.heading = lines->heading_at(line, -1, distance) - kPi.host();
+                    at.pos.x = x + front * std::sin(at.heading), at.pos.z = z + front * std::cos(at.heading);
+                }
+            }
         } else if (gt4_rules_ && e.line_start) {
             // (a driver-line start stands on the line's place, not the grid's: its place below overrides the grid)
         } else if (gt4_rules_) {
             throw std::runtime_error("session: the course's grid cannot hold place " + std::to_string(want + 1));
         } else if (size_t(want) >= places.size()) {
-            at = extended_grid_place(*ground_, places, want, start.material, c.p.body_front.host(),
-                                     c.p.body_rear.host(), c.p.body_width.host(), options ? options->grid_lines : nullptr);
+            at = extended_grid_place(*ground_, places, want, start.material, cars_[i].p.body_front.host(),
+                                     cars_[i].p.body_rear.host(), cars_[i].p.body_width.host(), options ? options->grid_lines : nullptr);
         }
         if (prologue_ && kind == 0 && !e.place && !road_->grid.empty()) at.heading = road_->grid[0].heading; // (0x3B6D5C: every car the first place's)
         if (e.line_start) at.pos = {e.line_start->x.host(), e.line_start->z.host(), -e.line_start->y.host()}, at.heading = (e.line_start->heading - kPi).host();

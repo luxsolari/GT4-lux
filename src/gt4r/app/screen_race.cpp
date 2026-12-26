@@ -1073,9 +1073,9 @@ public:
                 // In single file behind the line: the last place the course's distance back, its spacing
                 // between places (docs/formats/race_flow.md "Which start a course has").
                 e.start_speed = setup.start_speed, e.start_kind = setup.start_kind;
-                // (a field past six: the extra places further back, the front six where a six-car field has them)
-                const int spacing = int(std::lround(setup.start_spacing)), extra = std::max(0, setup.cars - 6);
-                e.start_distance = float(sim::rules::rolling_start_distance(-int(std::lround(setup.start_back)) - extra * spacing, spacing, online_test ? places[0] + 1 : setup.cars, e.grid_place));
+                // (a field past six: the extra places further back)
+                const int spacing = int(std::lround(setup.start_spacing));
+                e.start_distance = float(sim::rules::rolling_start_distance(sim::rules::rolling_start_offset(-int(std::lround(setup.start_back)), spacing, setup.cars), spacing, online_test ? places[0] + 1 : setup.cars, e.grid_place));
             }
             if (size_t(i) < setup.test_starts.size()) e.start_speed = setup.test_starts[size_t(i)][0] / 3.6f, e.start_distance = setup.test_starts[size_t(i)][1];
             if (i == 0 && setup.row_start_kmh > 0) e.start_speed = float(setup.row_start_kmh) / 3.6f, e.start_distance = float(setup.row_start_m);
