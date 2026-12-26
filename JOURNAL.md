@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-12-26 — Car paint and window reflections (`sky-cycle`)
+
+- Engine change (see its journal): paint and windows follow one reflection law; windows now pick up the sky.
+- Verified: chase stills at 12:00, 19:12, 22:00 (ray traced), 12:00 and 19:12 without, Hong Kong both ways; disc suite 970 run, 11 failed checks in the two simulated-input tests.
+- Open: the paint barely changes on screen. The car's large upper panels are classed matte by the frame-alpha rule in `cinema_aux.frag` (alpha under 0.10 or over 0.98) and skip paint lighting. Changing that needs a reliable paint/trim test; not attempted.
+
 ## 2026-12-26 — Both lamp paths checked; lighting work committed (`sky-cycle`)
 
 - With ray tracing on (`lighting_shading=full`, `ray_tracing=standard`) the strength meant for the other path blew the road out. It now has its own, `kTodThrowRayTraced` 3.5 (`kTodThrow` 22 without ray tracing).
