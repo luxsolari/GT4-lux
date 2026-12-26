@@ -156,6 +156,7 @@ struct PitNeed {
     std::vector<u8> damaged;   // each wheel's +0x1AB ❓
     int lap_state = 0;
     s8 control = 0;
+    F left; // ours: the metres of race left, past which no fuel is wanted (0: not reckoned, the program's need alone)
 };
 // The pit flags the phase sets (F +0x4B1 bits 2 and 3, F +0x5C2).
 void pit_need(PitCar& c, const PitNeed& n);

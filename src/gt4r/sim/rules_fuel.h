@@ -22,6 +22,7 @@ struct FuelState {
     F rate;                    // P + 0x104C the fuel rate
     F nitrous_share;           // P + 0x10D4 the nitrous's share of the output (the spec's +0x11D percent)
     F nitrous_stock;           // P + 0x10D8 the nitrous's stock (the spec's s16 +0x11E x 100)
+    u8 start = 0;              // ours: the liters to start with (0: full)
     u8 tank = 0;               // P + 0x104B the tank (liters)
     F sprung;                  // P + 0x4C the sprung mass (the mass less the wheels')
     // Host race settings, reconstructed from the world record rather than the console's fields.

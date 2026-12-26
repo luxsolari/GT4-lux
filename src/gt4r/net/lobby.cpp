@@ -1,4 +1,5 @@
 #include "gt4r/net/lobby.h"
+#include "gt4r/sim/session.h"
 
 #include "gt4r/net/identity.h"
 
@@ -120,6 +121,8 @@ Bytes encode_member(const Member& m, bool host) {
         w.u8_(u8(host ? m.rules.consumption.tires + 1 : 0));
         w.u8_(u8(host ? m.rules.consumption.fuel + 1 : 0));
     }
+    // And the fuel rules its game runs: u8 'U', u8 the revision, u8 the start fuel.
+    if (m.consumption_rates && m.fuel_rules) w.u8_('U'), w.u8_(m.fuel_rules), w.u8_(m.start_litres);
     return w.data;
 }
 
@@ -190,7 +193,9 @@ std::optional<Member> decode_member(ByteSpan data) {
         const int tires = int(r.u8_()) - 1, fuel = int(r.u8_()) - 1;
         if (!race::Consumption::valid(tires) || !race::Consumption::valid(fuel)) return std::nullopt;
         if (flags & 1) m.rules.consumption = {tires, fuel};
+        next = r.ok() && r.remaining() > 0 ? r.u8_() : 0;
     }
+    if (next == 'U') m.fuel_rules = r.u8_(), m.start_litres = r.u8_();
     if (!r.ok()) return std::nullopt;
     return m;
 }
@@ -222,6 +227,7 @@ void Lobby::begin(const std::string& account) {
     mine_ = Member{};
     mine_.account = account, mine_.cpu_cars = true, mine_.expanded_field = true;
     mine_.consumption_rates = true;
+    mine_.fuel_rules = sim::kFuelRulesCurrent;
     members_.clear(), seen_.clear(), problems_.clear(), packages_.clear(), fetched_.clear(), cpu_.clear();
     next_round_ = 0;
     wanted_.reset(), race_.reset();
@@ -255,6 +261,7 @@ void Lobby::publish() {
 void Lobby::change(const std::function<void(Member&)>& f) {
     f(mine_);
     if (mine_.choice && describe_car) describe_car(*mine_.choice);
+    if (mine_.choice && start_fuel) mine_.start_litres = start_fuel(mine_.choice->label);
     publish();
 }
 
@@ -464,6 +471,10 @@ void Lobby::on_event(const gt3r::net::Event& e) {
         OnlineRace race;
         race.course = e.course;
         race.rules = host_member().rules;
+        // (every machine builds every car, so our fuel rules hold only where each member's game has the same revision)
+        race.rules.fuel_rules = sim::kFuelRulesCurrent;
+        for (int i = 0; i < count(); ++i)
+            if (!heard(i) || member(i).fuel_rules != sim::kFuelRulesCurrent) race.rules.fuel_rules = sim::kFuelRulesOriginal;
         race.round = round();
         race.host = session_.is_host();
         read_cpu();
@@ -499,6 +510,8 @@ void Lobby::on_event(const gt3r::net::Event& e) {
             for (int i = 0; i < count(); ++i)
                 if (id_of(i) == id) car.player = name(i);
             car.label = c.label, car.paint = paint_here(c);
+            for (int i = 0; i < count(); ++i)
+                if (id_of(i) == id && heard(i)) car.start_litres = member(i).start_litres;
             if (c.garage) car.condition = c.condition, car.equipment = c.equipment;
             if (build_car) car.equipment = build_car(c, race.course);
             car.automatic = c.automatic, car.asm_on = c.asm_on, car.tcs_on = c.tcs_on, car.wheel_aid = c.wheel_aid, car.driver = c.driver;

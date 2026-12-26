@@ -85,6 +85,8 @@ struct PitRace {
     // Each car's place for its box (none: its number). An online race's: its place on the race's grid, the same on every
     // machine, where each machine's own car is its car 0.
     std::vector<int> box_places;
+    // Ours (our fuel rules): a computer driver takes on the fuel the race still needs, not a full tank.
+    bool plan_fuel = false;
 };
 
 class PitStops {

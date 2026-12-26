@@ -261,6 +261,7 @@ void pit_need(PitCar& c, const PitNeed& n) {
         const F rate = n.fuel_distance / n.fuel_used;
         F want = n.pit_marker - n.d;
         want = want + n.lap;
+        if (kZero < n.left && n.left < want) want = n.left; // (ours: the race ends first)
         want = want / rate;
         want = want * kFuelMargin;
         if (n.fuel < want) need = 1;

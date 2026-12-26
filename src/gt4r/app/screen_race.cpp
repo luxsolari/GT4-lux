@@ -28,6 +28,7 @@
 #include "gt4r/app/game_options.h"
 #include "gt4r/app/options_tiles.h"
 #include "gt4r/app/consumption_options.h"
+#include "gt4r/app/fuel_setup.h"
 #include "gt4r/app/qualifying_button.h"
 #include "gt4r/app/replay_picture.h"
 #include "gt4r/app/race_common.h"
@@ -1037,6 +1038,7 @@ public:
         if (setup.skill[0])
             for (size_t i = 1; i < ws.pace.skill_corner.size() && i < size_t(setup.cars); ++i)
                 ws.pace.skill_corner[i] = setup.skill[0], ws.pace.skill_brake[i] = setup.skill[1], ws.pace.skill_throttle[i] = setup.skill[2];
+        if (setup.online) ws.fuel_rules = setup.online->rules.fuel_rules, ws.read_start_fuel = false;
         if (setup.online) ws.lan_wear = setup.online->rules.tire_wear ? 1 : 0, ws.lan_boost = setup.online->rules.boost;
         else ws.lan_wear = setup.lan_wear, ws.lan_boost = setup.boost;
         ws.tod_hour = setup.tod_hour, ws.tod_speed = setup.tod_speed;
@@ -1101,6 +1103,7 @@ public:
             if (setup.online && i > 0) { // (its owner's gearbox, aids and condition)
                 const net::RaceCar& c = setup.online->cars[setup.online_order[size_t(i)]];
                 e.automatic = c.automatic, e.asm_on = c.asm_on, e.tcs_on = c.tcs_on, e.wheel_aid = c.wheel_aid, e.driver = c.driver, e.condition = c.condition, e.wing = c.wing;
+                e.start_litres = c.start_litres;
                 e.remote = !(c.cpu && setup.online->host); // (the host's machine drives the CPU cars)
                 if (!e.remote) {
                     const net::CpuDriver d = net::unpack_cpu_driver(c.cpu_driver);
@@ -8606,6 +8609,7 @@ private:
             options_tiles_.tidy(*menus_);
             consumption_options_.tidy(*menus_, app.config(), [&app] { app.save_config(); }, bool(setup_.online));
             send_menu_keys(*menus_, m);
+            fuel_setup_.tidy(app, *menus_, menus_->game().race.garage_slot);
             if (painter_) painter_->pointer(app, *menus_); // (taps and drags on the pages, as on the menus' own screen)
             options_tiles_.take_accept(*menus_);
             step_menus(app, dt);
@@ -10057,6 +10061,7 @@ private:
     menu::Runtime* menus_ = nullptr;    // the race's menus run on these (from the menus that asked)
     OptionsTiles options_tiles_;        // the Options' Screen and Settings tiles there
     ConsumptionOptions consumption_options_;
+    FuelSetup fuel_setup_;
     std::unique_ptr<menu::Runtime> own_menus_; // a scripted run's
     std::string sequence_;              // the race sequence ("single_race")
     std::unique_ptr<MenuPainter> painter_;

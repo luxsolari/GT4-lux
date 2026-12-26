@@ -26,6 +26,7 @@ struct RaceCar {
     std::string wing;    // a fitted wing's label (a WING row); empty: the equipment's
     bool automatic = true, asm_on = true, tcs_on = true, wheel_aid = false; // its owner's
     u8 driver = 0;       // sim::Entry::driver: 0 a pad, 1 and 2 the steering wheels
+    u8 start_litres = 0; // its owner's start fuel; 0: full
     u64 digest = 0;      // net::param_digest of the car (equal on every machine)
     bool stand_in = false; // a mod car this machine lacks: its donor, as sold, shows where it is
     // A CPU car of the host's (id gt3r::net::kCpuId + k, `player` its car's name): the host's computer drives it by `cpu_driver`
@@ -44,6 +45,7 @@ struct RaceRules {
     int heavy = 0;          // LAN_heavy: the network's load
     int ghost_ping_ms = 150; // a pair whose round trip is above this does not collide (0: always collide)
     race::Consumption consumption; // host's independent tire/fuel overrides
+    u8 fuel_rules = 0;             // the members' shared revision; 0 if any differs (sim/session.h kFuelRules*)
 };
 
 struct OnlineRace {

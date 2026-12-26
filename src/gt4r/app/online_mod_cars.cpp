@@ -3,6 +3,7 @@
 // fetched from its owner, checked (net/mod_car_package.h) and installed as a mod of its own, mods/dl-<hash>/; the database is
 // read again with it and the car checked as any other.
 
+#include "gt4r/app/fuel_setup.h"
 #include "gt4r/app/online.h"
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/net/mod_car_package.h"
@@ -35,6 +36,7 @@ std::string online_unshared(const std::string& label) {
 
 void online_mod_cars(App& app, net::Lobby& l) {
     App* a = &app;
+    if (!l.start_fuel) l.start_fuel = [a](const std::string& car) { return u8(FuelSetup::saved(a->config(), car)); };
     // (set once: they read the database each time, which a package installed replaces)
     if (!l.describe_car)
         l.describe_car = [a, &l, generation = a->mods_generation(), made = std::map<std::string, Made>{}](net::CarChoice& c) mutable {

@@ -1,4 +1,5 @@
 #include "gt4r/sim/ai/pit_stops.h"
+#include "gt4r/sim/fuel_plan.h"
 
 #include "gt4r/sim/session.h"
 
@@ -203,6 +204,17 @@ void PitStops::after(const Session& session, Field& field) {
             need.burst = hooks_.tread ? hooks_.tread(i) : std::vector<F>{};
         }
         need.lap_state = lap_state, need.control = gt3r::s8(control);
+        // (ours: a computer driver's race left, and the litres it takes from a metre driven so far; negative: unknown)
+        float left = -1.0f, per_metre = 0.0f;
+        if (race_.plan_fuel && control == 2 && need.fuel_on) {
+            const float driven = need.fuel_distance.host(), burnt = need.fuel_used.host();
+            const float seconds = float(session.time());
+            if (driven > 500.0f && burnt > 0.0f && seconds > 0.0f) {
+                per_metre = burnt / driven;
+                left = fuel_distance_left(race_.laps, race_.limit_minutes, crossings, d.host(), L.host(), seconds, driven / seconds);
+                if (left >= 0) need.left = F(std::max(left, 1.0f));
+            }
+        }
         // (SCPS-17001 v1.05's request 0x34D930: none once the race's time limit has passed, or with the race's laps crossed
         // (its crossings less its backward ones, which ours does not keep here: 0); a B-spec car's request takes the stop too)
         if (japan_) need.lap_state = (ls.limit_minutes != 0 && ls.clock_ms >= ls.limit_minutes * 60000u) || (ls.laps != 0 && crossings >= ls.laps) ? 1 : 0;
@@ -282,7 +294,12 @@ void PitStops::after(const Session& session, Field& field) {
             case PitAction::Refuel:
                 if (hooks_.fuel && hooks_.set_fuel && hooks_.tank) {
                     F fuel = hooks_.fuel(i);
-                    pit_refuel(c, fuel, hooks_.tank(i), rate_.fifty() ? rate_.seconds() : F(1.0f / 60.0f), race_.refuel_rate);
+                    F target = hooks_.tank(i);
+                    if (left >= 0) { // (never drawing out what is in it)
+                        const F plan(fuel_for(left, per_metre, 1.1f));
+                        if (plan < target) target = fuel < plan ? plan : fuel;
+                    }
+                    pit_refuel(c, fuel, target, rate_.fifty() ? rate_.seconds() : F(1.0f / 60.0f), race_.refuel_rate);
                     hooks_.set_fuel(i, fuel);
                 } else {
                     c.service &= u16(~0x100); // (no fuel counted: nothing to put in)

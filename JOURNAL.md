@@ -1,5 +1,50 @@
 # Journal
 
+## 2026-12-26 — Fuel: computer drivers plan loads; fuel weight moves the balance
+
+- Changed: computer cars start with a race's fuel and refuel to what is left (`sim/fuel_plan.*`, `sim/ai/pit_stops.cpp`); fuel weight shifts the centre of gravity by drivetrain (`sim/fuel_balance.*`, `sim/session.cpp`). Both under fuel rules revision 1, not yet shipped. Details in `docs/specs/fuel.md`.
+- Found by the headless run: the pit-line test read lines loaded only for rolling starts, so no computer car was planned in a standing start. Now read from the course file.
+- Verified on Spec II 1.10: fuel tests (13); a 10-lap computer stop fills to 42 L instead of 70; headless Tsukuba replay equal in every bit over 6001 steps; suspend check PASS over 1200 steps.
+- Full suites: no disc 569 run, Spec II 970 run, only the 11 known simulated-input failed checks. A first disc run crashed: `Session::solo` (online, ghost) did not copy the new per-car list; fixed.
+- Ruled out: judging the balance shift from computer lap times (too scattered).
+- Open: play test (handling feel, manual refuel, a timed race, online); tank positions are invented values; the shift is about one point of front share and none for the NSX.
+
+## 2026-12-26 — Starting fuel: its own entry and dialog in the car settings
+
+- Added `Entry::start_litres` through sim, record (tag 3), online lobby and `config.ini [start_fuel]`, and a "Fuel" row with its own dialog in the settings project (`app/fuel_setup.h`, `menu::garage_car_weight`). A first version (an overlay box on Weight Balance) was rejected: it should be its own menu in the game's style.
+- Fixed on the way: the chosen litres were dropped when the computer drove the player's car; a never-driven car read 0 kg.
+- Verified: `gt4r_tests fuel` (start litres and garage weight). Headless race with 20 L: log shows it, replay check equal over 4000 steps, saved file plays to the end with the config reset. Screenshots in the menu viewer with a temporary hook adding a garage car (removed): row, dialog, bar, OK saves, Cancel and circle do not.
+- Not verified: the row inside an in-race settings menu, a real GT-mode save, mouse/touch, online, suspend/resume.
+- Ruled out: the overlay box; a front/rear split readout while the sim has no balance shift.
+- Open: computer drivers' loads; balance shift; play test. The header weight on the settings page stays the dry figure.
+
+## 2026-12-26 — Estimated tanks by class for the unlisted cars
+
+- Unlisted cars now get an estimate (racing category 100 L, else bands of catalog weight, `race/fuel_tanks.cpp`), marked in code, spec and the race log ("estimated by class"). The 17 sourced figures are unchanged. Supersedes "all other cars keep 80 L" below.
+- Verified on Spec II 1.10: 17 sourced + 727 estimated cars; estimate 6.1 L from the sourced figures on average, 23 L at worst. Full suites (no disc 567 run, Spec II 963 run): only the 11 known input check failures. Headless 4-car Tsukuba race with estimated tanks, fuel 5x: replay check equal over 6000 steps, saved file played to the same end.
+- Revision stays 1: it has not shipped. Once it has, any change to the table or bands needs revision 2.
+- Open: rally cars get the racing 100 L, likely high; bands are judgement, not fitted or sourced.
+
+## 2026-12-26 — Real tank sizes, behind a fuel-rules revision
+
+- Added `sim::kFuelRules*`: the race record (tag 3, with each entry's tank), the online lobby (tag `U`) and `Session::Options` carry it. Default original, so tests, `gt4diff`, demonstrations and old replays are unchanged. Online uses the new rules only when all members match.
+- Added `race/fuel_tanks.cpp`: 17 cars (11 models) with sourced capacities, 36 to 98 L. All other cars keep 80 L.
+- Verified: `gt4r_tests fuel` passes on Spec II 1.10 (every listed label builds; tank and mass change only under the new rules). Headless Tsukuba, nsx_r_02, 3 cars, fuel 5x: in-session replay check equal in every bit over 6000 steps, and the saved file played to the same end. Full suites: no disc 566 run, Spec II 961 run, only the 11 known simulated-input failed checks in each.
+- Not verified: an online race, an old replay file from before this change, suspend/resume, play feel.
+- Ruled out: bumping `WorldRecord::kVersion` (refuses old replays); adding the Prius and MR2 GT-S (sources disagree or do not name the trim); class-based estimates without a decision.
+- Open: table coverage; start load and weight readout; computer drivers; balance shift.
+
+## 2026-12-25 — Does fuel load affect tyre wear and handling? (read-only, no code changes)
+
+- GT4 step: yes. `rules::masses` adds 0.74 kg/L to chassis and sprung mass (`sim/rules_fuel.cpp`), updated in phase 4. Heavier car changes acceleration, braking, cornering and wheel loads; wear reads wheel load (`sim/rules_wear.cpp`).
+- Still on dry mass: yaw inertia, pitch terms, collisions, slope force. Prologue step ignores fuel mass (`sim/rules_prologue.cpp`).
+- Only when the race counts fuel (`app/race_world.cpp`, event row or consumption option).
+- Verified by reading code only; not run or measured. Open: size of the effect on lap times and wear.
+- Decided (2026-12-26): no opt-in mode; improvements are integrated and stay true to GT4. Ruled out: a separate fuel term in wear (load already carries it).
+- Measured (Spec II 1.10, Tsukuba, computer driver, 3 laps, nsx_r_02 / civic_r_98 / lancer_evo8_gsr_03 / ford_gt_05, 80 L vs 1 L held constant): flying lap +0.04 to +0.29 s; 0-100 +0.12 to +0.15 s; braking 100-20 within 0.15 m; total tread wear -1.6 to +3.7 %. Harness was a temporary test, not committed.
+- Agreed: starting load with weight shown, manual refuel stop (already in code), full default, computer drivers planning, balance shift. Design in `docs/specs/fuel.md` (proposed, not implemented).
+- Found: 740 of 744 stock cars get the same 80 L default. Open: the user wants more weight per litre; recommended keeping 0.74 kg/L and giving cars real tank sizes.
+
 ## 2026-12-25 — Full 32 on long courses; large-field replays checked (branch `large-grid`)
 
 - `build_start_grid` gave up at the first unusable stretch; it now steps back over up to 250 m (`kGridMaxGap`). Sweep: 88 of 111 courses take 32 (was 79); the other 23 stay at 1, 2 or 6.

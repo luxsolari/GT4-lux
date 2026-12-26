@@ -24,6 +24,7 @@ void fuel_start(ex::Car& c, FuelState& f, u8 fuel_rule, u8 less, F& mass, F& spr
         const F v = f.capacity - int_to_f(less);
         f.fuel = v;
         if (v < f.used) f.fuel = f.used;
+        if (f.start && int_to_f(f.start) < f.fuel) f.fuel = int_to_f(f.start); // (ours: a lighter start)
     }
     masses(c, f, mass, sprung_mass);
     // (the car set-up, 0x3642A0: the nitrous)

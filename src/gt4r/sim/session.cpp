@@ -1,4 +1,5 @@
 #include "gt4r/sim/session.h"
+#include "gt4r/sim/fuel_plan.h"
 #include "gt4r/sim/program_prologue.h"
 #include "gt4r/sim/ai/drivers.h"
 
@@ -80,7 +81,7 @@ Session& Session::operator=(const Session&) = default;
 
 size_t Session::heap_bytes() const {
     auto v = [](const auto& list) { return list.capacity() * sizeof(list[0]); };
-    size_t n = v(cars_) + v(bodies_) + v(body_cars_) + v(extra_) + v(gx_) + v(layouts_) + v(speed_tables_) + v(emits_) + v(driver_aids_) +
+    size_t n = v(cars_) + v(bodies_) + v(body_cars_) + v(extra_) + v(gx_) + v(layouts_) + v(speed_tables_) + v(emits_) + v(driver_aids_) + v(fuel_balance_) +
                v(driver_grip_) + v(mail_) + v(wheel_options_) + v(hits_) + v(hold_heading_) + v(line_heading_) + v(pit_by_caller_) +
                v(start_counters_) + v(pace_kmh_) + v(prologue_cars_) + v(prologue_feel_) + v(prologue_contacts_) + v(specs_) +
                v(equipment_) + v(blocks_) + v(states_) + v(back_) + v(posed_) + v(shown_) + v(car_contacts_) + v(poses_);
@@ -173,6 +174,7 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
     gx_.resize(entries.size());
     layouts_.resize(entries.size());
     speed_tables_.resize(entries.size());
+    fuel_balance_.resize(entries.size());
     gt4_ready_ = program.known();
     gt4_rules_ = gt4_ready_;
     if (gt4_rules_ && options) rule_kind_ = options->rules[2];
@@ -215,6 +217,9 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
         const Entry& e = entries[i];
         equipment_[i] = e.equipment;
         build_spec(db, program, e.equipment, course_kind_, specs_[i]);
+        // (our fuel rules: the entry's tank in the spec, so the parameter block and all that reads it agree; a car the
+        // game gives no tank keeps none)
+        if (options && options->fuel_rules >= kFuelRulesTanks && e.tank_litres && specs_[i].b(0x11C)) specs_[i].set_b(0x11C, e.tank_litres);
         const u8 assist = gt4_ready_ ? aid_switches(specs_[i], program, e.asm_on, e.tcs_on, e.wheel_aid, loose_) : 0;
         if (specs_[i].weight_kg() <= 0 || specs_[i].b(0xBF) == 0) throw std::runtime_error("session: a car without a chassis or an engine");
         ex::Spec spec;
@@ -248,9 +253,25 @@ Session::Session(db::SpecDb& db, const Program& program, std::shared_ptr<const c
             r.x.aids.assist = e.control < 2 ? assist : 0; // (the entry's aid switches, already in the spec; a computer's car has none here)
             c.p = r.car.p;
             // The fuel and the nitrous at the start (0x354AF8; the race's fuel rule, the rule block's +0x4C: Entry::fuel).
+            r.x.drive.fuel.start = options && options->fuel_rules >= kFuelRulesTanks ? e.start_litres : 0;
+            if (e.plan_fuel && !e.start_litres && options && options->fuel_rules >= kFuelRulesTanks && road_->length > 0) {
+                // (one lap over the race's own: the pit need reckons a lap ahead of the car)
+                const float metres = fuel_distance_left(options->plan_laps, options->plan_minutes, 0, road_->length, road_->length, 0, 70.0f);
+                if (metres >= 0) {
+                    const float per_metre = fuel_per_metre_estimate(spec_figures(specs_[i]).ps, specs_[i].b(0x112), options->plan_consumption);
+                    const float litres = std::ceil(fuel_for(metres + road_->length, per_metre, 1.1f));
+                    if (litres < float(specs_[i].b(0x11C))) r.x.drive.fuel.start = u8(litres);
+                }
+            }
             rules::fuel_start(c, r.x.drive.fuel, e.fuel ? 1 : 0, program.b(0x620E24), r.x.chassis.mass, r.x.body.sprung_mass);
             r.x.aids.fuel = r.x.drive.fuel.fuel, r.x.aids.fuel_capacity = r.x.drive.fuel.capacity;
             rules::step_params(specs_[i], r); // (the step's own routines' words of the parameter block)
+            // (our fuel rules: the fuel's weight where the tank is, sim/fuel_balance.h)
+            fuel_balance_[i] = {};
+            if (options && options->fuel_rules >= kFuelRulesTanks && r.x.drive.fuel.capacity.host() > 0.0f) {
+                fuel_balance_[i] = fuel_balance_of(c.p, specs_[i].drive(), gt3r::ee::F::raw(0x3C23D70A) * gt3r::ee::int_to_f(program.b(Program::kStatic + 7)));
+                apply_fuel_balance(fuel_balance_[i], r.x.drive.fuel.fuel, c.p, r.x.body.front_share);
+            }
             gx_[i] = r.x;
             layouts_[i] = r.layout;
             speed_tables_[i] = rules::speed_tables(program, r.x.steer.lean_row);
@@ -1044,6 +1065,7 @@ void Session::step_once(std::span<const race::CarInput> inputs, const Decider& d
             if (decide) decide(i, in);
             // (the masses with the fuel, 0x354AC0, as the fuel's state has them, and the fuel the aids read)
             rules::masses(c, g.drive.fuel, g.chassis.mass, g.body.sprung_mass);
+            apply_fuel_balance(fuel_balance_[i], g.drive.fuel.fuel, c.p, g.body.front_share);
             g.aids.fuel = g.drive.fuel.fuel, g.aids.fuel_capacity = g.drive.fuel.capacity;
             // Phase 5 (0x349FD0): the driver's input, by the control source (a computer's car 2, the B-spec car 1).
             c.control = in.computer ? gt3r::s8(in.control) : 0;
@@ -1456,6 +1478,7 @@ std::unique_ptr<Session> Session::solo(size_t car) const {
     s->gx_ = {gx_[car]};
     s->layouts_ = {layouts_[car]};
     s->speed_tables_ = {speed_tables_[car]};
+    s->fuel_balance_ = {fuel_balance_[car]};
     s->driver_aids_ = {driver_aids_[car]};
     s->driver_grip_ = {driver_grip_[car]};
     s->aid_race_ = aid_race_, s->mood_tables_ = mood_tables_, s->rule_kind_ = rule_kind_, s->hit_rules_ = hit_rules_;

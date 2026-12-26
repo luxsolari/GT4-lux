@@ -78,6 +78,8 @@ struct Member {
     bool cpu_cars = false; // its game knows the host's CPU cars (none of an older one)
     bool expanded_field = false; // understands fields larger than the original six
     bool consumption_rates = false; // understands independent tire/fuel multipliers
+    u8 start_litres = 0;            // the start fuel chosen for its car (0: full)
+    u8 fuel_rules = 0;              // the fuel rules its game runs (sim/session.h kFuelRules*)
     bool operator==(const Member& o) const;
 };
 // A block of at most 1 KB; nullopt for another version's or a malformed one.
@@ -172,6 +174,7 @@ public:
     // received is one to fetch (this disc lacks it and has its donor); `on_package` takes a package fetched (its hash, the
     // car, who sent it) and returns "" when it is installed, else why not.
     std::function<void(CarChoice&)> describe_car;
+    std::function<u8(const std::string&)> start_fuel; // our start fuel for a car's label (app/fuel_setup.h)
     std::function<bool(const CarChoice&)> wants_package;
     std::function<std::string(const std::string& hash, Bytes blob, const CarChoice&, const std::string& from)> on_package;
     // Liveries (race/car_liveries.h, the engine's game/livery_package.h), set by whoever has the disc: `wants_livery` says

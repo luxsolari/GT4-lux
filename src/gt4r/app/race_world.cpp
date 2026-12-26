@@ -1,4 +1,6 @@
+#include "gt4r/app/fuel_setup.h"
 #include "gt4r/app/race_world.h"
+#include "gt4r/race/fuel_tanks.h"
 #include "gt4r/race/consumption.h"
 #include "gt4r/app/world_record.h"
 
@@ -729,6 +731,22 @@ RaceWorld::~RaceWorld() {
 // course or car (and when asked for).
 void RaceWorld::build_simulation() {
     const sim::StepRate::Scope at_rate(setup_.rate);
+    // (our tanks, taken once: before the log keeps the set-up, so a record holds the figures its race ran with)
+    if (!playing_ && !setup_.tanks_set) {
+        for (WorldEntry& e : setup_.entries) {
+            bool estimated = false;
+            e.tank_litres = app_.db() ? race::fuel_tank_for(*app_.db(), e.label, &estimated) : 0;
+            if (e.tank_litres) LOG_INFO("Drive: %s: a %d L tank%s", e.label.c_str(), e.tank_litres, estimated ? " (estimated by class)" : "");
+        }
+        setup_.tanks_set = true;
+    }
+    // (the players' start fuel, read again each build: the settings may have changed it since the last run)
+    if (!playing_ && setup_.read_start_fuel)
+        for (size_t i = 0; i < setup_.entries.size(); ++i) {
+            WorldEntry& e = setup_.entries[i];
+            e.start_litres = i < size_t(setup_.players) ? u8(FuelSetup::saved(app_.config(), e.label)) : 0;
+            if (e.start_litres) LOG_INFO("Drive: %s: %d L of fuel chosen for the start", e.label.c_str(), e.start_litres);
+        }
     // (the log begins again with what the race is built from; a record playing back keeps its own)
     if (!playing_) log_.clear(), checked_.clear(), start_ = {setup_, overrides_, choices_, commands_, computer_player_};
     sim_ = nullptr;
@@ -760,6 +778,7 @@ void RaceWorld::build_simulation() {
                 if (we.equipment) entries[i].equipment = *we.equipment; // a garage car's own
                 else if (!sim::stock_car(*app_.db(), program, we.label, entries[i].equipment)) throw std::runtime_error("no parts for " + we.label);
                 entries[i].condition = we.condition;
+                entries[i].tank_litres = we.tank_litres, entries[i].start_litres = we.start_litres;
                 entries[i].grid_place = we.grid_place;
                 entries[i].automatic = we.automatic, entries[i].pedal_style = we.pedal_style;
                 entries[i].asm_on = we.asm_on, entries[i].tcs_on = we.tcs_on, entries[i].wheel_aid = we.wheel_aid;
@@ -777,6 +796,13 @@ void RaceWorld::build_simulation() {
             if (consumption.fuel >= 0)
                 for (auto& entry : entries) entry.fuel = consumption.fuel > 0;
             counts_fuel_ = !entries.empty() && entries[0].fuel;
+            // (read for itself: the start's lines are loaded only when a car may start on one)
+            bool pit_stop = false;
+            if (counts_fuel_ && app_.disc())
+                if (const std::optional<course::AiData> data = sim::ai::Field::read([v = app_.vfs()](const std::string& p) { return v->read(p); }, setup_.course))
+                    pit_stop = !data->lines[sim::ai::CourseLines::kPitStop].empty();
+            for (size_t i = 0; i < entries.size(); ++i)
+                entries[i].plan_fuel = pit_stop && entries[i].control == 2 && !setup_.entries[i].remote;
             plan_starts(program, entries);
             entries_ = entries;
             // The player's car's power as built (the replay's card).
@@ -791,10 +817,17 @@ void RaceWorld::build_simulation() {
             options.grid_lines = start_course_->race().lines;
             if (setup_.own_hold) options.hold_steps = 0;
             options.rules = race::event_rule_block(setup_.event_row);
+            options.fuel_rules = setup_.fuel_rules;
+            // (the computer drivers' fuel: a load for the race, on a course where they can stop for more)
+            options.plan_laps = setup_.laps;
+            options.plan_minutes = u32(race::row_time_limit_ms(setup_.event_row) / 60000);
+            if (consumption.fuel >= 0) options.plan_consumption = float(consumption.fuel) * 0.5f;
             if (!setup_.event_row.empty()) options.rules[0x40] = u8(entries.size() - 1); // (the cars on the grid less one: 5 of six, 1 of two in the original's states)
             session_ = std::make_unique<sim::Session>(*app_.db(), program, std::make_shared<const course::Runway>(course_->road()), entries,
                                                       sim::course_row(*app_.db(), setup_.course), &options);
             session_->set_loose_chase(setup_.spec_ii && setup_.spec_ii->loose_chase);
+            for (size_t i = 0; i < entries.size() && !noted_; ++i)
+                if (entries[i].plan_fuel && session_->tank(i) > 0) LOG_INFO("Drive: car %zu: %.0f of %.0f L at the start", i, double(session_->fuel(i)), double(session_->tank(i)));
             if (!noted_)
                 for (const std::string& note : session_->notes()) LOG_INFO("Drive: %s", note.c_str());
             sim_ = session_.get();
@@ -904,6 +937,7 @@ void RaceWorld::build_simulation() {
                     };
                     sim::ai::PitRace pr;
                     pr.laps = setup_.laps;
+                    pr.plan_fuel = setup_.fuel_rules >= sim::kFuelRulesTanks;
                     pr.mode = computer_player_ ? 1 : 0; // (K +0xCBDC: a B-spec race)
                     pr.limit_minutes = u32(race::row_time_limit_ms(setup_.event_row) / 60000); // (the conductor's +0xF850)
                     pr.pit_menu = setup_.players < 2; // (a two-player battle has no pit menu: 0x32F028 makes none)

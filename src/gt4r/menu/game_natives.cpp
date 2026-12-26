@@ -1534,6 +1534,18 @@ void apply_monitor(GameNatives& n, GameState& s) {
 }
 void apply_monitor(GameNatives& n) { apply_monitor(n, n.state()); }
 
+int garage_car_weight(Runtime& rt, int garage_slot) {
+    const std::shared_ptr<GameNatives> n = g_natives_of(rt).lock();
+    if (!n || garage_slot < 0 || size_t(garage_slot) >= n->state().garage.size()) return 0;
+    const GarageEntry& e = n->state().garage[size_t(garage_slot)];
+    if (!e.used) return 0;
+    // (a car never driven has no record yet: it is the car as sold)
+    const std::shared_ptr<CarHandle> fresh = e.record ? nullptr : car_from_entry(n->db(), n->state(), garage_slot, false);
+    s32 power = 0, torque = 0, weight = 0;
+    car_figures(n->db(), e.record ? *e.record : fresh->record(), power, torque, weight);
+    return weight;
+}
+
 Value make_car_object(Runtime& rt, const std::string& label, int paint) {
     const std::shared_ptr<GameNatives> n = g_natives_of(rt).lock();
     if (!n) return Value{};

@@ -185,6 +185,11 @@ Bytes WorldRecord::encode() const {
     // without them reads as none)
     if (setup.pace.has_skill()) w.u8v(1), w.bytes(setup.pace.skill_corner), w.bytes(setup.pace.skill_brake), w.bytes(setup.pace.skill_throttle);
     if (setup.tod_hour >= 0) w.u8v(2), w.f(setup.tod_hour), w.f(setup.tod_speed);
+    // (3 the fuel rules, each entry's tank and start fuel; a record without it ran by the game's own)
+    if (setup.fuel_rules != sim::kFuelRulesOriginal) {
+        w.u8v(3), w.u8v(setup.fuel_rules), w.u8v(u8(setup.entries.size()));
+        for (const WorldEntry& e : setup.entries) w.u8v(e.tank_litres), w.u8v(e.start_litres);
+    }
     ByteWriter out;
     for (const char* c = kMagic; *c; ++c) out.u8v(u8(*c));
     out.u32v(kVersion);
@@ -230,6 +235,8 @@ WorldRecord WorldRecord::decode(ByteSpan b) {
     const u32 log = r.u32v();
     const ByteSpan lb = r.bytes(log);
     w.log.assign(lb.begin(), lb.end());
+    w.setup.fuel_rules = sim::kFuelRulesOriginal;
+    w.setup.tanks_set = true, w.setup.read_start_fuel = false; // (the record's own figures, none without tag 3)
     auto read_tag = [&](u8 tag) {
         if (tag == 1)
             for (std::array<u8, 32>* a : {&w.setup.pace.skill_corner, &w.setup.pace.skill_brake, &w.setup.pace.skill_throttle}) {
@@ -238,7 +245,13 @@ WorldRecord WorldRecord::decode(ByteSpan b) {
             }
         else if (tag == 2)
             w.setup.tod_hour = r.f(), w.setup.tod_speed = r.f();
-        else
+        else if (tag == 3) {
+            w.setup.fuel_rules = r.u8v();
+            if (w.setup.fuel_rules > sim::kFuelRulesCurrent) throw race::ReplayTooOld(race::kReplayTooOld);
+            const size_t n = r.u8v();
+            if (n != w.setup.entries.size()) throw FormatError("race record: tanks for another field");
+            for (WorldEntry& e : w.setup.entries) e.tank_litres = r.u8v(), e.start_litres = r.u8v();
+        } else
             return false;
         return true;
     };

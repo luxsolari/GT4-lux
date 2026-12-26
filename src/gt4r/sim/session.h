@@ -7,6 +7,7 @@
 
 #include "gt4r/base/value_ptr.h"
 #include "gt4r/race/simulation.h"
+#include "gt4r/sim/fuel_balance.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/collide.h"
 #include "gt4r/sim/aids_prologue.h"
@@ -41,6 +42,12 @@ struct SessionAccess; // (sim/suspend_snapshot.cpp: the suspend checkpoint's cap
 }
 
 // A car of the session.
+// Ours: the fuel rules a race runs by. A race keeps the revision it was built with (its record, app/world_record.h), so a
+// replay or a suspended race runs as it did. 0 the game's own; 1 each entry's own tank size (Entry::tank_litres).
+// A change to the tank table takes a new revision: online machines each read their own.
+inline constexpr u8 kFuelRulesOriginal = 0, kFuelRulesTanks = 1;
+inline constexpr u8 kFuelRulesCurrent = kFuelRulesTanks;
+
 struct Entry {
     Equipment equipment;   // the car, its parts and settings (stock_car)
     bool automatic = true; // the gearbox shifts itself
@@ -83,6 +90,9 @@ struct Entry {
     // The race uses fuel (its rule block's byte +0x4C): the tank filled at the start (the car's tank less the program's byte
     // 0x620E24), burnt by the engine's output, its weight in the mass. Off: no tank (the races seen).
     bool fuel = false;
+    u8 tank_litres = 0; // the car's tank from kFuelRulesTanks on (race/fuel_tanks.h); 0: the disc's
+    u8 start_litres = 0; // from kFuelRulesTanks on: the fuel at the start; 0: full
+    bool plan_fuel = false; // a computer driver's: with no start_litres, the load for the race (Options::plan_laps)
 };
 
 // What a race takes of its course's COURSE row: +0x10 the kind (0 dry, 1 wet, 2 dirt, 3 snow; 0xFF reads 0) and +0x12 (1 a
@@ -106,6 +116,12 @@ public:
         int hold_steps = kHoldSteps; // the constructor's countdown (0: the caller's own hold, from the set-up's state)
         std::array<u8, 0x80> rules{}; // the race's rule block (race::event_rule_block: the proximity rule and the computer cars' axle grips)
         bool skip_module = false; // gt4r_diff runs the disc program before Spec II's module changes the tables
+        u8 fuel_rules = kFuelRulesOriginal; // the game's own races take kFuelRulesCurrent (WorldSetup::fuel_rules)
+        // The race the computer drivers load fuel for (sim/fuel_plan.h): its laps or time limit, and the consumption
+        // rate's multiplier. Neither laps nor a limit: full tanks.
+        int plan_laps = 0;
+        u32 plan_minutes = 0;
+        float plan_consumption = 1.0f;
         // Setup-only geometry for overflow standing-grid headings; never retained by the session.
         const ai::CourseLines* grid_lines = nullptr;
     };
@@ -514,6 +530,7 @@ private:
     gt3r::Vu0Random rng_;
     bool crossings_set_ = false;
     std::vector<u8> back_; // (set_back_crossings)
+    std::vector<FuelBalance> fuel_balance_; // ours: the dry values the fuelled balance comes from (set-up's, never saved)
     u32 random_state_ = 0; // (the program's shared random stream, 0x874D50, for the flaps: ours from 0)
     bool loose_ = false;
     u8 course_kind_ = 0, course_road_ = 0;

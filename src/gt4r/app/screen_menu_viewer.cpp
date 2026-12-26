@@ -32,6 +32,7 @@
 #include "gt4r/app/options_tiles.h"
 #include "gt4r/app/arcade_options.h"
 #include "gt4r/app/consumption_options.h"
+#include "gt4r/app/fuel_setup.h"
 #include "gt4r/app/photo_faces.h"
 #include "gt4r/app/presence.h"
 #include "gt4r/net/lobby.h"
@@ -649,6 +650,7 @@ private:
                     if (keys_on && !typing_keys && m.pressed(button) && (!key_page || key == menu::Key::Cancel)) runtime_->key(key);
             }
             if (keys_on && typing_on_) typing_.step(*runtime_);
+            fuel_setup_.tidy(app, *runtime_, runtime_->game().riding_car); // (ours: app/fuel_setup.h)
             // The mouse and fingers on the shown page (app/menu_pointer.h), where it was drawn last.
             if (keys_on && !key_page && live_drawer_) menu_pointer_actions(app.pointer(), *runtime_, boxes_, drag_, page_x_, page_scale_, car_zoom_.get());
             else if (car_zoom_) *car_zoom_ = {};
@@ -1420,6 +1422,7 @@ private:
     OptionsTiles options_tiles_; // the Options' Screen and Settings tiles
     ArcadeOptions arcade_options_;
     ConsumptionOptions consumption_options_;
+    FuelSetup fuel_setup_;
     bool full_ = false, start_run_ = false, start_boot_ = false;
     std::string start_photo_, start_car_;
     std::unique_ptr<PhotoFaces> photos_; // a photo's preview (Photo Lab)

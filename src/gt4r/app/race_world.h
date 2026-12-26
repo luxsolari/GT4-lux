@@ -76,6 +76,8 @@ struct WorldEntry {
     std::optional<course::Runway::Place> place; // the car's own start place (a license test's road section: sim::Entry::place)
     std::optional<sim::ai::Pace::Own> driver_pace; // its computer driver's own percents (an online race's CPU car: net/cpu_skill.h)
     bool remote = false; // another player's car of an online race: posed from its owner's states (net/net_race.h), its driver plans only
+    u8 tank_litres = 0;  // the car's own tank (race/fuel_tanks.h; WorldSetup::tanks_set); 0: the disc's
+    u8 start_litres = 0; // the fuel at the start (app/fuel_setup.h); 0: full
 };
 
 struct WorldSetup {
@@ -99,6 +101,9 @@ struct WorldSetup {
     // An online race's rules (a battle's conductor sets them in place of the event's: net/lan_rules.h): the tire damage (-1: no
     // such race) and the boost.
     int lan_wear = -1, lan_boost = 0;
+    u8 fuel_rules = sim::kFuelRulesCurrent; // a record's race: its own (app/world_record.cpp)
+    bool tanks_set = false; // the entries' tanks taken from the table, or from a record
+    bool read_start_fuel = true; // the players' own start fuel read as the race is built (not online, not from a record)
     sim::StepRate rate; // its steps a second: 60, or the 50 of Europe's own recordings (sim/step_rate.h)
     // Ours (a custom race's time of day: race/time_of_day.h): the clock's hour at the start (-1: the course's own look) and
     // its speed over the race's (0: standing). A night course keeps its own.

@@ -474,6 +474,9 @@ std::array<u8, 3> japan_units(u32 language);
 // record, the program's car equipment record as it is (docs/formats/save.md "The car
 // record"). Nothing for a place without a driven car's record.
 std::optional<sim::Equipment> race_equipment(const GameState& game, int garage_slot);
+// The weight (kg) the menus show for the garage's car of a place, its sheet in use; 0: none or hidden.
+class Runtime;
+int garage_car_weight(Runtime& rt, int garage_slot);
 // And its condition block (0x20 bytes from the record's +0x498: the race entry's +0x3468).
 std::optional<std::array<u8, 0x20>> race_condition(const GameState& game, int garage_slot);
 // The first of a parts type's owned bits in a car record (0x43F270: -1 for a type without; Japan's program numbers them
