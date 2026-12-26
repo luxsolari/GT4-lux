@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-12-26 — Body panels now reflect (`sky-cycle`)
+
+- Engine change (see its journal) closes the open item below: the large body panels take the paint path, so they show highlights and the new reflection law.
+- Verified: before/after stills; disc suite 970 run, 11 failed checks in the two simulated-input tests.
+- Open: a few warm specks along the car's rear edge at 19:12 and 22:00 in stills; not checked in motion.
+
 ## 2026-12-26 — Car paint and window reflections (`sky-cycle`)
 
 - Engine change (see its journal): paint and windows follow one reflection law; windows now pick up the sky.
