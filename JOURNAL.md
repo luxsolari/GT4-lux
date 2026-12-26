@@ -1,5 +1,207 @@
 # Journal
 
+## 2026-12-26 — Both lamp paths checked; lighting work committed (`sky-cycle`)
+
+- With ray tracing on (`lighting_shading=full`, `ray_tracing=standard`) the strength meant for the other path blew the road out. It now has its own, `kTodThrowRayTraced` 3.5 (`kTodThrow` 22 without ray tracing).
+- This replaces the previous entry's "ray-traced path not seen running": six ray-traced stills (night, dusk, noon, cockpit and chase) and Hong Kong were checked. That entry's earlier config lacked `lighting_shading=full`.
+- Verified: disc suite 970 run, 11 failed checks in the two simulated-input tests; engine `gt3r_tests` without a disc, 0 failures, 373 skipped.
+- Open: shimmer in motion, frame rate, rain, split screen, other courses; time of day is not wired to events yet; car paint reflections not reworked.
+
+## 2026-12-26 — One pair of headlamps; fuel-load branch merged (`sky-cycle`, lighting uncommitted)
+
+- `sky-cycle` fast-forwarded to `e63bf79c` (fuel load). Only `JOURNAL.md` conflicted; both sets of entries kept. Pre-merge work also kept in `git stash` ("before fuel-load merge").
+- Removed the two added beams. The cars' own lamps now carry the distance: in the path that renders here (ray tracing off) range 36 -> 130 m, dip 0.08 -> 0.02, falloff no longer inverse square, road grazing floor, wider cone. `kTodThrow` 22.
+- Correction: earlier headlight tuning on the ray-traced constants did nothing in these stills. A "full ray tracing forced for dark races" setting does not reach the GPU when the user's setting is off.
+- Verified: 970 tests after the merge, 11 failed checks in the two simulated-input tests (same as before the merge; run before the last headlight changes, see next line of the log if rerun). Stills: Nurburgring 22:00, Hong Kong.
+- Open: ray-traced path not seen running (a `ray_tracing=shadows` config gave a still identical to off); shimmer, frame rate, rain, split screen unchecked.
+
+## 2026-12-26 — Grey surfaces under lamps and the double headlight pool (`sky-cycle`, uncommitted)
+
+- Cause of the flat grey: `cinema_lighting.frag` floored albedo at 0.03 linear (0.008 ray traced) and blended scenery albedo with the darkened picture. Floor now 0.002, blend removed.
+- Scenery albedo includes vertex colours (`CinemaSettings::albedo_vertex_color`) on all courses but native night ones, whose vertex colours hold baked night light. Night courses get the floor and blend fix.
+- Double pool: the followed car's two added beams used the clipped box beam pattern. They are now round, edgeless fill beams, marked by `cos_inner = 2` (not negative: the GI and reflection shaders `smoothstep` with it, and a reversed pair lit outside the cone by screen tile). Real lamps' pattern edge widened.
+- Headlamp throw 6 -> 11, fill gains 16/48 -> 60/180.
+- Verified: cockpit stills at Nurburgring 22:00 (two spots) and 12:00; Hong Kong before/after the albedo change (same to the eye, taken before the beam change).
+- Open: distant road still dim; shimmer in motion, frame rate, rain, other courses, split screen unchecked; the albedo view was read on one scene only.
+
+## 2026-12-26 — Hour's sky in car reflections, relief under lamps (`sky-cycle`, uncommitted)
+
+- spirv-opt built from SPIRV-Tools/Headers `vulkan-sdk-1.4.363.0` in `../gt4-benchmarks/shader-tools`. All 68 generated shader headers reproduced identical to the committed ones before editing.
+- Cars' reflection picture draws the time-of-day sky (dome shrunk to fit the reflection camera's 300 m far plane).
+- `cinema_lighting.frag`: lamp light tilts normals from albedo brightness (not cars, fades out 20-45 m). Affects every lamp with full lighting, native night courses included.
+- Ruled out: the brightness ceiling as the cause of flat walls. Changing it left three night stills identical.
+- Open: GPU cost unmeasured; shimmer in motion, native night courses, rain, the user's concrete wall spot not checked.
+
+## 2026-12-26 — Second far beam, shader tools (`sky-cycle`, uncommitted)
+
+- Followed car gets a second long beam (55 m ahead, 120 m range). Checked by one still (cockpit, 22:00).
+- glslangValidator and spirv-cross built from the sources already in `build/_deps` into `../gt4-benchmarks/shader-tools`; their output matches the committed MSL of three cinema shaders. spirv-opt (SPIRV-Tools) still missing, so no shader has been regenerated.
+- Car lighting, from reading the code: the cars' reflection picture uses the course's own daytime sky darkened, not the hour's sky.
+
+## 2026-12-26 — Headlights: lower boost, one long beam (`sky-cycle`, uncommitted)
+
+- Boost 12x -> 6x; the followed car gets a raised, down-angled beam (not a real car's lamp) so the road stays lit further out. Aim tilt alone barely moved the near patch.
+- Checked by stills: cockpit 22:00 (two spots), 19:12, chase 22:00. Frame rate and test suite not re-run after this.
+- Open: lit walls and foliage look flat (the lighting shader's brightness ceiling and flat normals); the long beam's edge shows as a band.
+
+## 2026-12-26 — Full lighting everywhere, lamps and sun on the clock (`sky-cycle`, uncommitted)
+
+- Every race forces full lighting (not split screen: its views skip these passes); ray-traced shadows too where lamps may be lit.
+- Timed races: full lighting's sun, sky and ambient are scaled by the hour (new `CinemaSettings::sun_scale`/`sky_scale`, engine), auto exposure off, sun direction from the clock, course sun glare off under a time's sky.
+- Lamp beams and glows go on and off with the clock; headlight strength scales with darkness.
+- Lamp lenses follow too: timed races build each car body with lamps on and off (not the pace car, not mod bodies). Checked by a crop before and after daybreak.
+- Open: near-road hot spot and dim far road at night, flat lit foliage (both need a shader change: no compiler installed); baked course shadows do not move; frame rate, split screen, rain, native night courses not checked; tests not re-run.
+
+## 2026-12-26 — Real headlights, HUD placement (`sky-cycle`, uncommitted)
+
+- A time of day forces full lighting and at least ray-traced shadows; headlights are its spotlights at x12 (`kTodThrow`). Without ray tracing the plain spot path barely lights a flat road (grazing angle); no shader compiler here to change that.
+- Removed the textured beams (ahead and the red cone behind): `car_visual.{cpp,h}` back to HEAD, patch kept at `gt4-benchmarks/time-of-day/textured-beams.patch`. The earlier thirteen-still lighting benchmark no longer applies.
+- Clock at top middle over the mirror; best and last laps small at bottom left (A-spec, timed races).
+- Seen: Nürburgring, one spot, 12:00, 19:12, 20:00, 22:00, 01:00. Open: lit foliage looks flat and blotchy, near road pool bright at dusk, frame rate not measured, B-spec and split not re-shot, game tests not re-run.
+
+## 2026-12-26 — The thirteen skies wired in (`sky-cycle`, uncommitted)
+
+- New `race/time_sky.{h,cpp}`: each panorama is painted onto the course's own dome at load (replaces the offline projection and the `GT4R_SKY*` test switch), darkened to its hour, and the two skies around the clock are blended. Past 01:00 the last night sky holds until 05:18, then blends to dawn.
+- Panoramas are read from `<data folder>/skies/<name>.bmp`, not shipped. Missing any needed one: the course keeps its own sky. A still clock loads two, a moving clock all thirteen.
+- The mirror keeps the course's sky but now takes the hour's colour.
+- Seen: all thirteen hours at one Nürburgring spot, 18:30 between two skies, a x480 clock into the night. Not checked: mirror, other courses (their dome UVs may differ), rain, memory on small GPUs, OpenGL ES.
+
+## 2026-12-26 — Race clock and start time (`sky-cycle`, uncommitted)
+
+- HUD clock (HH:MM, from `clock_hour`, so it follows the speed multiplier): under Last Lap; in B-spec under Total Time. Hidden without a time of day, in license tests and with the time display off.
+- Pre-race page: "Start time HH:MM" plate at the top, before the first run.
+- Stills: A-spec 22:00, a x60 clock past midnight, B-spec, a race without a time of day, a custom race's pre-race page. Not checked: split screen, replays, Prologue (its own HUD: no clock), narrow and touch screens.
+
+## 2026-12-26 — Lighting benchmark accepted (`sky-cycle`, uncommitted)
+
+- Lux looked at the thirteen stills (06:18 to 01:00, Nurburgring) and took them as the benchmark; lighting stays as it is.
+- Kept outside the repo in `../gt4-benchmarks/time-of-day/` (stills, sheet, sky textures, shoot scripts). The scripts still point at the old scratchpad paths.
+
+## 2026-12-26 — White car at night; straight-edged haze (`sky-cycle`, uncommitted)
+
+- Car: the reflection picture was not tinted under a borrowed sky, so it showed daylight. Its items now get the hour's colour.
+- Haze: the white wash, not the lamp glows (checked by switching each off). Its sides fell off too fast; now a cubed falloff, strength 0.3. Dimmer at the sides than before.
+- Checked by stills at one spot. Road reflection in the wet, mirrors, full lighting and motion not checked.
+
+## 2026-12-26 — Headlights light the surface; thirteen-sky gallery (`sky-cycle`, uncommitted)
+
+- Additive beams at full strength read as milky blotches. New engine blend `Illuminate` (surface x light + surface, flag `kIlluminate`) keeps road markings. A vertex colour saturates at 128.
+- Final: two Illuminate layers plus a faint additive white (strength x0.34), matched by pixel values to the 20:00 still the user picked (lit road about 100-150, slightly cool). Warm, blue and five-layer tries rejected.
+- Benchmark gallery: the thirteen Qwantani skies at their hours, Nurburgring, one camera spot (scratchpad, not in the repo). Dusk skies darkened.
+- Also: sky of a plain time-of-day race darkened in full night; night ground white 1.85.
+- Open: the car looks near white at night under a borrowed sky (hypothesis, untested: its reflection is still the day sky). Not checked: motion, hills, other courses, OpenGL ES, performance.
+
+## 2026-12-26 — Wider headlight cones (`sky-cycle`, uncommitted)
+
+- Far end half-width about 11 m (was about 5.5), flatter across. One 22:00 still: covers the road and part of the verges. Hills and barriers not checked.
+
+## 2026-12-26 — Lamp glows after the night grade (`sky-cycle`, uncommitted)
+
+- Engine: `DrawOptions::lights`, screen draws over the graded picture. Time-of-day car glows go there, also under full lighting.
+- Real cause of the missing tail glows: the day course's lamp halo size and gain are 0 (not the grade). Time-of-day races set 0.3 / 0.28; brighter-strength change alone had done nothing.
+- Stills at 22:00 (both lighting modes) and 06:18 show tail glows. Occlusion behind walls now by rays; not checked, nor motion, braking, mirror, performance.
+
+## 2026-12-25 — Brighter night lights (`sky-cycle`, uncommitted)
+
+- In full dark: beam x1.8, lamp glows x2, rear red fan stronger and longer. One night still.
+- Seen: headlights and the red behind the car ahead are clearly brighter; the tail lamp dots are not. Likely cause (not tested): the night grade also dims the lamp glows, capping red near 30%.
+
+## 2026-12-25 — Full lighting follows the hour, stronger lights, sync with master (`sky-cycle`, uncommitted)
+
+- Fast-forwarded `sky-cycle` to `master` (90d4cb4a, large grid). Only `JOURNAL.md` conflicted; both sides kept. Release build passed.
+- Engine: `DrawOptions::grade_after_cinema`. Game: headlight fan 45 m, red rear fan, lamp glows x1.8.
+- Seen in Nürburgring stills (night and dawn, original and full lighting). Motion, other courses, hills, mirror, performance not checked.
+- Patch of the pre-sync changes: scratchpad `sky-before-sync.patch`.
+
+## 2026-12-25 — Darker dawn and night, headlights (`sky-cycle`, uncommitted)
+
+- Darkened: keyframe white level raised (dawn, sunrise, twilight, night), dawn and night sky copies dimmed. Stills only.
+- Mistake caught: first pass edited saturation, not the white level; reverted to the original saturation values.
+- Headlights: disc strip is too short to see. Added a generated 30 m fan for time-of-day races; seen in night and dawn stills. Motion, hills, walls, mirror, performance not checked.
+- Found: full lighting mode ignores the time of day (22:00 looks like midday). Open.
+
+## 2026-12-25 — Full Qwantani set on the Nürburgring (`sky-cycle`, uncommitted)
+
+- Downloaded the other ten (approved), size and MD5 matched. Fitted all to the dome, one still per hour (scratchpad `sky/set-sheet.png`).
+- Seen: day and twilight skies sit well; night, moonrise and moon noon are too bright for the track. One camera spot; motion, seams per sky and sun position not checked.
+- Idea (user): overcast/rain variants by AI edit of these (Venice.ai); in the design doc, untried.
+
+## 2026-12-25 — Qwantani night sky and set survey (`sky-cycle`, uncommitted)
+
+- Downloaded `qwantani_night_puresky` (approved) to the scratchpad and shot 22:00 with it: stars show; orange horizon glow, brighter than the track.
+- Poly Haven's set covers all nine times (table in the design doc). Ten not downloaded, 202.5 MB, awaiting OK.
+
+## 2026-12-25 — Hour tint off the sky, dawn lamps (game `sky-cycle`, engine `gt4r-sky-tint`, uncommitted)
+
+- Ruled out: skipping the sky in the grade pass (no mask for sky pixels; shader tools not installed).
+- Instead: `DrawItem::color_tint` in the engine, set on all but the sky when a test sky is in use. Stills at 18:24 and 22:00 keep the sky.
+- Dawn key lamps 0.5 -> 1.0 (also changes the custom race). Headlight beam still not visible.
+- Added to design (user): HUD race clock.
+- Engine tests with `color_tint`, no disc: 0 failures, 373 skipped. They do not exercise the tint itself.
+- Headlight beam still not visible. Log showed it loaded, strength 0.75, not skipped. Exempting it from the per-item tint changed nothing visible (reverted).
+- The 22:00 stills with a forced sunset dome read as ~20:00 (user). The course's own sky at 22:00 gives a proper dark sky.
+
+## 2026-12-25 — Sky seam and double tint (branch `sky-cycle`, uncommitted)
+
+- Seam: cause was GDI+ resizing without `TileFlipXY`; gone in stills. Clamping the textures alone changed nothing visible.
+- Tint: counter-grade on the replacement textures at load (`race/course_scene.cpp`), stopped clock only. Upper blue still short at 18:24.
+- Open: grade must skip the sky (engine) for a moving clock; no tests run.
+
+## 2026-12-25 — Photographic skies on the Nürburgring dome (branch `sky-cycle`, uncommitted)
+
+- Downloaded (user approved) Poly Haven `qwantani_noon_puresky` and `qwantani_sunset_puresky` (CC0) into the session scratchpad; not in the repo.
+- Stills: both, and a halfway blend, work behind the course's skyline once the texels are halved. Release build only; no tests run.
+- Open: vertical seam; the hour grade tints the photo sky twice; other courses, motion, mirror and reflections untried.
+
+## 2026-12-25 — The skyline is already a separate layer (branch `sky-cycle`, uncommitted)
+
+- A course sky = opaque dome + alpha-blended skyline ring (checked with `gt4tool course-glb`; layout varies by course).
+- `GT4R_SKY` now swaps only the dome and keeps the course's ring. Nürburgring stills with sarthe24 (full, half) and seattle domes are clean; the earlier horizon strip does not appear.
+- Sky sources to try: Poly Haven `qwantani_*_puresky` (CC0), generated skies via Venice.ai. Nothing downloaded or generated.
+
+## 2026-12-25 — Review of upstream PRs 818 and 429 for our own fork (no code)
+
+- User decided: no upstream PR; we continue as our own version.
+- 429 is already fully in HEAD. From 818, worth taking: adaptive start grid (`sim/start_grid.*`), 8-entry replay guard, `gt4tool sweep grid` to 32. Keep our consumption, paging and career code.
+- Found by code reading, not reproduced: our `recordable()` has no entry cap and `Demonstration::encode` writes the full count over 8 slots, so such a recording should fail to parse; `extended_grid_place` throws where no safe place exists.
+- Local ref `pr-818` = `de76c89d`; `git merge-tree` reports conflicts, so port by file, keeping author credit.
+
+## 2026-12-25 — Sky direction chosen (no code)
+
+- User: own quality skies per time of day, blended with each course's skyline. Borrowed disc domes ruled out: the distant landscape changes with them.
+- Recorded in `docs/specs/time_of_day_events.md`. Next: cut the Nürburgring's skyline and test it over a new sky.
+
+## 2026-12-25 — Upstream contribution check (no code, nothing pushed or opened)
+
+- Upstream `ecdaa204` is fully merged here; the diff is 115 files, +6036/-325, and repoints `engine/gt3r` to the fork.
+- Upstream closed PR 429 (our base) as unwanted extras; PR 818 (open) covers 32 cars and wear/fuel rates.
+- Recommended: no monolithic PR; first candidate is the replay camera gap fix, not yet reproduced on stock upstream. Scope is the user's call.
+
+## 2026-12-25 — Sky test on the Nürburgring (branch `sky-cycle`, uncommitted)
+
+- Added test-only `GT4R_SKY=<course>[:<weight>]` (`race/course_scene.*`, `app/race_world.cpp`). Release `gt4r` built; test suites not run.
+- Borrowed domes work at full weight; blends clean for seattle and route5.
+- Open: blocky horizon strip when sarthe24's dome is translucent. Ruled out: depth fighting between the domes (clearing depth changed nothing visible).
+- Stills were in the session scratchpad (temporary).
+
+## 2026-12-25 — Design widened to a full day/night cycle (no code)
+
+- Decided (user): night stays realistic, track light sources come later; sky and lighting change gradually with race time. Ruled out: brightening the night keyframes.
+- `docs/specs/time_of_day_events.md` rewritten: blend two sky domes borrowed from other courses, interpolate light on the same keyframes. Scenery stays baked.
+- Code reading only: background items with alpha < 1 appear to alpha-blend. Next: sky test on the Nürburgring.
+
+## 2026-12-25 — Time of day: Nürburgring stills and base hours (no code)
+
+- Captured with `gt4r <iso> --screen race --shot` and `GT4R_RACE=...,tod=<h>` (without `--screen race` it stops at the language menu).
+- Night at 22:00 is too dark to read; dusk and dawn are fine. Night keyframes need brightening first.
+- The night flag only lights lamps: Sarthe 24h is day, Motegi twilight (user), Seattle evening, Route 5 real night. Design now uses a base hour per course.
+
+## 2026-12-25 — Design: time of day in events (no code)
+
+- `master` fast-forwarded to `32car-ui` (`056f32ef`), not pushed.
+- Proposal in `docs/specs/time_of_day_events.md`: mod events first, then disc endurance races behind a setting; `time_speed` multiplier, default 1 for timed races.
+- Open: scope approval, night readability check on the Nürburgring. Code-reading only; suspend/resume seems to drop a custom race's time of day (not tried).
+
 ## 2026-12-26 — Fuel: computer drivers plan loads; fuel weight moves the balance
 
 - Changed: computer cars start with a race's fuel and refuel to what is left (`sim/fuel_plan.*`, `sim/ai/pit_stops.cpp`); fuel weight shifts the centre of gravity by drivetrain (`sim/fuel_balance.*`, `sim/session.cpp`). Both under fuel rules revision 1, not yet shipped. Details in `docs/specs/fuel.md`.

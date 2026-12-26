@@ -920,18 +920,36 @@ void RaceHud::Impl::draw_top(const HudState& s) {
         draw_picture(watch, {left - 8 - watch.w, float(p->y) + 7 - watch.h, watch.w, watch.h}, kNeutral, o);
     }
     const bool with_total = cur == &total; // (0x3A2480: "Total Time" over the race's time, "Best Lap" over the best lap)
-    if (const DisplayPlace* p = cur->find(element::kBestWord); p && s.show_time) draw_at(s.bspec || with_total ? "JP/total_time" : s.license ? license_best_word : "JP/best_time", *p, kNeutral, times_o);
+    // Ours: a time of day's race keeps its best and last laps small at the bottom left, clear of the top right.
+    const bool corner = !s.clock.empty() && !s.split && !s.license && !s.bspec;
+    if (const DisplayPlace* p = cur->find(element::kBestWord); p && s.show_time && (!corner || with_total)) draw_at(s.bspec || with_total ? "JP/total_time" : s.license ? license_best_word : "JP/best_time", *p, kNeutral, times_o);
     if (const DisplayPlace* p = cur->find(element::kTotalTime); p && s.show_time)
         draw_text(times, race::place_x(*p, true), float(p->y), kCentered | kPlain, kTextGray, o, race::format_total_time(s.total_ms));
-    if (const DisplayPlace* p = cur->find(element::kBestTime); p && s.show_time)
+    if (const DisplayPlace* p = cur->find(element::kBestTime); p && s.show_time && !corner)
         draw_text(times, race::place_x(*p, true), float(p->y), kCentered | kPlain, kTextGray, times_o, race::format_lap_time(s.best_ms));
     if (s.license && s.show_time) {
         draw_targets(s);
     } else {
-        if (const DisplayPlace* p = cur->find(element::kLastWord); p && s.show_time) draw_at(with_total ? "JP/best_time" : "JP/last_time", *p, kNeutral, times_o);
-        if (const DisplayPlace* p = cur->find(element::kLastTime); p && s.show_time)
+        if (const DisplayPlace* p = cur->find(element::kLastWord); p && s.show_time && !corner) draw_at(with_total ? "JP/best_time" : "JP/last_time", *p, kNeutral, times_o);
+        if (const DisplayPlace* p = cur->find(element::kLastTime); p && s.show_time && !corner)
             draw_text(times, race::place_x(*p, true), float(p->y), kCentered | kPlain, kTextGray, times_o, race::format_lap_time(s.last_ms));
     }
+    if (corner && s.show_time) {
+        const EdgeScope bottom(1);
+        const FontSpec word = font("hm_16", 80, 1), small = font("hn_20R", 75);
+        const float x = race::place_x({0, 30, 0, 0, 0, 4, 0}, true);
+        const struct {
+            const char* label;
+            std::string time;
+        } rows[2] = {{"BEST", race::format_lap_time(s.best_ms)}, {"LAST", race::format_lap_time(s.last_ms)}};
+        for (int i = 0; i < 2; ++i) {
+            const float y = 352.0f + float(i) * 18.0f;
+            draw_text(word, x, y, 0, kTextGray, times_o, rows[i].label);
+            draw_text(small, x + 46, y, kPlain, kTextGray, times_o, rows[i].time);
+        }
+    }
+    // Ours: the hour of the day at the top's middle, over the in-car mirror.
+    if (s.show_time && !s.license && !s.split && !s.clock.empty()) draw_text(times, 320, 13, kCentered | kPlain, kTextGray, o, s.clock);
     {
         const EdgeScope middle(0); // (the lines in the middle stay there)
         draw_words(s);

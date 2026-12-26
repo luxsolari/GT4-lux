@@ -127,6 +127,7 @@ public:
     struct Options {
         u32 paint = 0;      // Pat0 paint
         int lamp_level = 0; // 0 lights off, 1 on (a night course)
+        bool lamps_change = false; // set_lamp_level may turn them off and on: the body is built both ways
         ByteSpan wing;      // a fitted wing's model set (wing/lod/<label>); empty: none
         // A fitted wheel's model set (wheel/lod/<label>, wheel/menu/<label>: a WHEEL row's label), drawn in place of the
         // car file's own wheel set (the same four models and texture sets). Empty: the car's own.
@@ -383,6 +384,7 @@ public:
     void restart_animation();
     // The lamp level it was built with (0 off, 1 on: the course's night, or a car the race lights; RaceBase::vf38).
     int lamp_level() const { return lamp_level_; }
+    void set_lamp_level(int level) { if (lamps_change_) lamp_level_ = level; } // (a time of day's clock turns the lamps on and off)
     // The body's opaque triangles at its nearest level, in the model's frame (body_matrix): what hides the lamps' glows
     // behind this car.
     const gt3r::race::Occluder& occluder() const { return occluder_; }
@@ -406,6 +408,8 @@ private:
     std::unique_ptr<render::GpuModel> uploading_; // the first of them, while upload_one() sends it
     CarSpec spec_;
     std::array<std::unique_ptr<render::GpuModel>, 2> body_;        // [brake lamps lit]
+    std::array<std::unique_ptr<render::GpuModel>, 2> body_off_;    // the same with the lamps off (Options::lamps_change)
+    bool lamps_change_ = false;
     std::array<std::unique_ptr<render::GpuModel>, 4> brakes_;      // the brake parts per wheel
     std::array<std::unique_ptr<render::GpuModel>, 4> glows_;       // their glow: the added shapes, drawn at the heat's strength
     // Prologue's cars with showroom wheels: the parts moved in behind a rim deeper than the race's (none: brakes_, glows_).

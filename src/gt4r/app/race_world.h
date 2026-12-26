@@ -514,7 +514,14 @@ public:
     // The picture's correction (the screen settings, race/picture_settings.h) from the next frame.
     void set_grade(const gt3r::render::DrawOptions::PostGrade& g) { grade_ = g; }
     // The next frame's passes of a replay (race/replay_effects.h), and the player's choices about them.
-    void set_effects(const race::EffectView& v, const race::ReplayEffectSettings& s) { effect_view_ = v, effect_settings_ = s; }
+    // Every race is lit by full lighting whatever the settings say: headlights are that lighting's spotlights. Where
+    // lamps may be lit, ray-traced shadows at least, whose path alone throws them far along a flat road.
+    void set_effects(const race::EffectView& v, const race::ReplayEffectSettings& s) {
+        effect_view_ = v, effect_settings_ = s;
+        effect_settings_.lighting_shading = race::ReplayEffectSettings::LightingShading::Full;
+        if ((tod_on_ || night_) && effect_settings_.ray_tracing == race::ReplayEffectSettings::RayTracing::Off)
+            effect_settings_.ray_tracing = race::ReplayEffectSettings::RayTracing::Shadows;
+    }
     // The motion trail: the last picture shown over the next one at this weight (0 none).
     void set_trail(float weight) { trail_ = weight; }
     // The markers of a piece of music (its .adm beside `file`; track 0), none when it has none.
@@ -707,6 +714,7 @@ public:
     bool night() const { return night_; }
     // The time of day's look now (ours), none without one.
     std::optional<race::TimeLook> time_look() const;
+    bool tints_by_item() const; // (a time's skies: the hour colours each item but the sky, not the finished picture)
     float clock_hour() const;
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.

@@ -7,6 +7,7 @@
 // The model sets go through the shared engine's decoder (formats/model/mdls.h) and its renderer;
 // the environment block is the shared engine's layout and is read by its own reader.
 
+#include "gt4r/race/time_sky.h"
 #include "formats/course/visibility.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway.h"
@@ -102,6 +103,19 @@ public:
     // cones and gates are placed too), -1 none. Throws FormatError.
     CourseScene(render::GpuContext& ctx, ByteSpan course_file, const std::string& name, int section = -1);
     ~CourseScene();
+
+    // The skies of a time of day (race/time_sky.h), painted on this course's dome from the panoramas in `folder`: all
+    // thirteen for a clock that moves, else the two around `hour`. The race view's only, not the mirror's or the
+    // reflections'. False: the course keeps its own sky.
+    bool load_time_skies(render::GpuContext& ctx, const std::string& folder, float hour, bool moving);
+    void set_sky_hour(float hour) { sky_hour_ = hour; }
+    bool has_time_skies() const { return own_skyline_ != nullptr; }
+    bool is_course_sky(const render::GpuModel* m) const { return m && m == sky_.get(); }
+    bool is_sky(const render::GpuModel* m) const {
+        for (const auto& s : time_skies_)
+            if (m && m == s.get()) return true;
+        return false;
+    }
 
     // A race's view, its mirror; a split screen's half and its mirror (their own lists: slots 4 and 7); the race view with
     // the race object's list switch off (race +0xE334 = 0: a photo's exposure 0x334730 and the race's photo finder 0x3C5430;
@@ -247,6 +261,9 @@ private:
     bool reflection_scenery_ = true;
     float reflection_gain_ = 1;
     std::unique_ptr<render::GpuModel> reflection_sky_;
+    std::array<std::unique_ptr<render::GpuModel>, kTimeSkyCount> time_skies_;
+    std::unique_ptr<render::GpuModel> own_skyline_; // the course's sky's blended parts, over a time's sky
+    float sky_hour_ = 12;
     std::unique_ptr<render::GpuModel> scenery_, line_, after_, backdrop_, sky_, mirror_sky_, env_scenery_, env_sky_;
     std::array<std::unique_ptr<render::GpuModel>, 4> env_highlight_models_;
     bool line_shown_ = false, line_in_mirror_ = false;

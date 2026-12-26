@@ -797,6 +797,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
     }
     reflection_by_draw_ = opt.reflection_by_draw, reflection_c0_ = opt.reflection_c0, reflection_c1_ = opt.reflection_c1;
     lamp_level_ = opt.lamp_level;
+    lamps_change_ = opt.lamps_change;
     const car::CarFile c = car::CarFile::parse(stored);
     pat = c.body_table(stored, pat);
     Bytes recoloured;
@@ -892,6 +893,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         const std::pair<std::string, float> hosts[] = {{"brake", brake ? 1.0f : 0.0f}, {"taillamp", brake ? 1.0f : 0.0f}, {"timezone", float(opt.lamp_level)}};
         still_registers[size_t(brake)] = mdls::still_registers(script, hosts);
     }
+    int zone = opt.lamp_level; // the lamp level the bodies below are built at
     mdls::RegisterReads reads;
     try {
         reads = mdls::register_reads(body, 0, true);
@@ -929,7 +931,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
         }
     }
     const auto body_levels = [&](int brake, float morph_weight, int turned = -2, const std::map<u16, float>& weights = {}) {
-        mdls::Scene base = body_scene(brake != 0, opt.lamp_level, spoiler);
+        mdls::Scene base = body_scene(brake != 0, zone, spoiler);
         base.morph_weight = morph_weight;
         base.morph_weights = weights;
         base.registers = still_registers[size_t(brake)];
@@ -1268,6 +1270,30 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan stored, ByteSpan pat, con
             to_gpu(band.gpu, std::move(bm), true);
         }
         to_gpu(body_[size_t(brake)], std::move(m));
+    }
+    // The bodies again with the lamps off, their lenses dark (a mod's own body lights its lamps by shader: none).
+    if (opt.lamps_change && opt.lamp_level != 0 && !own_body_) {
+        zone = 0;
+        const std::array<std::vector<u32>, 2> lit = still_registers;
+        for (int brake = 0; brake < 2; ++brake) {
+            const std::pair<std::string, float> hosts[] = {{"brake", brake ? 1.0f : 0.0f}, {"taillamp", brake ? 1.0f : 0.0f}, {"timezone", 0.0f}};
+            still_registers[size_t(brake)] = mdls::still_registers(script, hosts);
+            const int turned = moving_ && !moving_->parts.empty() ? -1 : -2;
+            scene::Model m = body_levels(brake, -1, turned);
+            if (mod && mod->fit) gt3r::fit_body(m, *mod->fit);
+            if (moving_ && !moving_->weights.empty()) {
+                std::vector<scene::Model> ends;
+                for (u16 w : moving_->weights) {
+                    ends.push_back(body_levels(brake, -1, turned, {{w, 1.0f}}));
+                    if (mod && mod->fit) gt3r::fit_body(ends.back(), *mod->fit);
+                }
+                Moving::Band unused; // (the moved shapes draw as the lit body's band)
+                split_band(m, ends, unused);
+            }
+            to_gpu(body_off_[size_t(brake)], std::move(m));
+        }
+        still_registers = lit;
+        zone = opt.lamp_level;
     }
     if (moving_) {
         // The parts at rest: the still registers' turns (the steering wheel straight, the lever as made).
@@ -2077,7 +2103,8 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
     if (!still_.empty() && driver_shows(s, eye, view))
         for (const std::unique_ptr<DriverFigure>& d : still_) d->add_items(items, body);
     const size_t body_first = items.size();
-    if (const render::GpuModel* m = body_[s.brake_lamps && body_[1] ? 1 : 0].get()) {
+    const auto& bodies = lamp_level_ == 0 && body_off_[0] ? body_off_ : body_;
+    if (const render::GpuModel* m = bodies[s.brake_lamps && bodies[1] ? 1 : 0].get()) {
         render::DrawItem it{m, body, lod};
         it.far_whole = true;
         // Every pass in model order, as the car's program draws (a part drawn after a decal covers it), and the opaque ones'

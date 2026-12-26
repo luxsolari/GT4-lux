@@ -53,6 +53,7 @@ struct HudState {
     float card_opacity = 0;
     std::string status;               // the status line over the panel ("FULL THROTTLE"); UTF-8
     float status_opacity = 0;
+    std::string clock; // (ours) the hour of the day, "22:05", in a race with a time of day; empty without
     bool status_red = false;          // (a penalty's seconds)
     bool status_shadow = false;       // drawn over its drop shadow (the status record's flag +0x24: the penalty, pit messages 7 .. 9, 11, 12)
     bool wrong_way = false;           // the wrong-way no-entry sign on status line 0x228C (RaceDisplay::vf28)

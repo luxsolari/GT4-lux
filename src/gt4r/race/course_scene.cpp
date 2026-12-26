@@ -1075,6 +1075,34 @@ const std::vector<u16>* CourseScene::cull_unlimited(const std::vector<u16>* node
     return &culled_nodes_;
 }
 
+namespace {
+// Keeps a sky's blended primitives (the skyline ring) or its others (the dome).
+void keep_blended(scene::Model& m, bool blended) {
+    for (scene::Mesh& mesh : m.meshes)
+        std::erase_if(mesh.primitives, [&](const scene::Primitive& p) { return ((p.flags & scene::kAlphaBlend) != 0) != blended; });
+    std::erase_if(m.meshes, [](const scene::Mesh& mesh) { return mesh.primitives.empty(); });
+}
+} // namespace
+
+bool CourseScene::load_time_skies(render::GpuContext& ctx, const std::string& folder, float hour, bool moving) {
+    scene::Model dome;
+    build(ctx, course::kSlotSky, "time_dome", false, false, &dome, nullptr, false, +[](scene::Model& m, const std::string&) { keep_blended(m, false); });
+    if (dome.meshes.empty()) return false;
+    const SkyBlend now = sky_blend(hour);
+    for (int i = 0; i < kTimeSkyCount; ++i) {
+        if (!moving && i != now.a && i != now.b) continue;
+        scene::Model painted = dome; // (the textures' texels are copied when written)
+        if (!paint_sky(painted, folder, kTimeSkies[i])) {
+            for (auto& s : time_skies_) s.reset();
+            return false;
+        }
+        time_skies_[size_t(i)] = std::make_unique<render::GpuModel>(ctx, painted);
+    }
+    own_skyline_ = build(ctx, course::kSlotSky, "time_skyline", false, false, nullptr, nullptr, false, +[](scene::Model& m, const std::string&) { keep_blended(m, true); });
+    sky_hour_ = hour;
+    return own_skyline_ != nullptr;
+}
+
 void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::Vec3& eye, View view,
                             const gt3r::race::SceneryFade* fade, const std::vector<u16>* nodes_override,
                             float gadget_distance) const {
@@ -1094,6 +1122,23 @@ void CourseScene::add_items(std::vector<render::DrawItem>& items, const render::
         it.no_fog = true;
         it.draw_distance = 0;
         it.lights = lights;
+        if (has_time_skies() && !mirror && model == sky) {
+            // The clock's sky, the next one over it, then the course's skyline; the depth is cleared after each, so none
+            // hides the next.
+            const SkyBlend blend = sky_blend(sky_hour_);
+            if (time_skies_[size_t(blend.a)] && time_skies_[size_t(blend.b)]) {
+                it.depth_reset = true;
+                it.model = time_skies_[size_t(blend.a)].get();
+                items.push_back(it);
+                if (blend.weight > 0 && blend.a != blend.b) {
+                    it.model = time_skies_[size_t(blend.b)].get();
+                    it.alpha = blend.weight;
+                    items.push_back(it);
+                    it.alpha = 1;
+                }
+                it.model = own_skyline_.get();
+            }
+        }
         items.push_back(it);
     }
     if (backdrop_ && !mirror) {
@@ -1243,7 +1288,22 @@ void CourseScene::add_after_items(std::vector<render::DrawItem>& items) const {
 bool CourseScene::add_env_items(std::vector<render::DrawItem>& items, const render::Vec3& eye, const render::Mat4& sky_rotation, gt3r::race::SceneryFade* fade,
                                 float dt) const {
     if (!env_scenery_ && !env_sky_) return false;
-    if (env_sky_) {
+    const SkyBlend blend = sky_blend(sky_hour_);
+    if (has_time_skies() && time_skies_[size_t(blend.a)] && time_skies_[size_t(blend.b)]) {
+        // The cars mirror the hour's sky, as add_items draws it, not the course's. The dome is drawn small enough to lie
+        // inside the reflection picture's far plane (round the camera, its size changes nothing else).
+        float radius = 1;
+        for (const render::GpuModel::MeshInfo& m : time_skies_[size_t(blend.a)]->meshes()) radius = std::max(radius, render::length(m.center) + m.radius);
+        render::DrawItem it{time_skies_[size_t(blend.a)].get(), render::translate(eye) * render::scale({200 / radius, 200 / radius, 200 / radius}), 0};
+        it.background = it.in_order = it.depth_reset = it.no_fog = true;
+        it.draw_distance = 0;
+        items.push_back(it);
+        if (blend.weight > 0 && blend.a != blend.b) {
+            it.model = time_skies_[size_t(blend.b)].get();
+            it.alpha = blend.weight;
+            items.push_back(it);
+        }
+    } else if (env_sky_) {
         render::DrawItem it{env_sky_.get(), render::translate(eye) * sky_rotation, 0};
         it.background = true;
         items.push_back(it);

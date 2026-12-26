@@ -4068,7 +4068,7 @@ public:
             grade = picture_settings(replaying_ || watched_).grade();
             if (const gt3r::race::SunParams& env = world_->course().env(); env.has_env && env.grade)
                 grade = race::correction_grade(env.grade_g.data(), env.grade_black, env.grade_white, env.saturation, 235), grade.on = true;
-            else if (const std::optional<race::TimeLook> tod = world_->time_look()) {
+            else if (const std::optional<race::TimeLook> tod = world_->time_look(); tod && !world_->tints_by_item()) {
                 // Ours: the time of day's look on the screen settings' correction.
                 const race::PictureSettings::Correction c = picture_settings(replaying_ || watched_).correction();
                 float g[3];
@@ -6572,6 +6572,15 @@ public:
             qualifying_button_.tidy(*menus_, qualifying_available());
             if (painter_) painter_->draw(*menus_, x, scale);
             if (const float cover = menus_->fade_cover(); cover > 0) ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
+            // Ours: the hour a race with a time of day starts at, in a plate at the top.
+            if (setup_.tod_hour >= 0 && !option_ && !race_->has_run()) {
+                const int minutes = int(setup_.tod_hour * 60.0f) % (24 * 60);
+                char line[24];
+                std::snprintf(line, sizeof line, "Start time  %02d:%02d", minutes / 60, minutes % 60);
+                const float w = Ui::text_width(line) + 16, px = std::floor((ui.width() - w) / 2);
+                ui.fill_round(px, 8, w, 20, 4, Color{0, 0, 0, 160});
+                ui.text(px + 8, 13, line, colors::kText);
+            }
             if (field_page) {
                 const auto count = int(menu::quick_work(menus_->game()).rows.size());
                 const std::string hint = Ui::expand_prompts("{L1}/{R1}  " + std::to_string(quick_first_ + 1) + "-" +
@@ -6630,6 +6639,14 @@ public:
                     hud_state_.caption_title = caption_title_, hud_state_.caption_artist = caption_artist_;
                 } else {
                     caption_for_.clear();
+                }
+                // Ours: the clock, from the same hour as the light.
+                hud_state_.clock.clear();
+                if (race_->world().time_look()) {
+                    const int minutes = int(race_->world().clock_hour() * 60.0f) % (24 * 60);
+                    char clock[8];
+                    std::snprintf(clock, sizeof clock, "%02d:%02d", minutes / 60, minutes % 60);
+                    hud_state_.clock = clock;
                 }
                 hud_->draw(ui, hud_state_);
                 // The gap's car picture beside a section time (RaceCarIconDisplay 0x2D14, set by 0x3A1098): the other car's
