@@ -20,4 +20,4 @@ echo "$suffix" | grep -Eq '^-[A-Za-z0-9.]+$' || { echo "suffix must look like -n
   echo "GT4R_VERSION_SUFFIX=$suffix"
   echo "GT4R_SOURCE_BRANCH=master"
 } >> "${GITHUB_ENV:-/dev/stdout}"
-echo "GT4 Revisited $version$suffix"
+echo "GT4 Apex-Spec $version$suffix"

@@ -22,7 +22,7 @@ option(GT4R_MAC_BUNDLE "macOS: build gt4r as the app bundle gt4r.app (release pa
 if(IOS)
   # iPhone and iPad (docs/BUILDING.md "iOS"), with the Xcode generator. Signing is never committed: a device build gets the
   # builder's own team and bundle identifier at configure time. A bundle identifier belongs to the first team that registers
-  # it, so the project's own (org.gt4revisited.gt4r, the identifier the app gives SDL) is only used unsigned (CI, the
+  # it, so the project's own (io.github.luxsolari.gt4apexspec, the identifier the app gives SDL) is only used unsigned (CI, the
   # Simulator), never registered by accident.
   set(GT4R_IOS_TEAM "" CACHE STRING "Apple development team ID that signs the iOS app (empty: unsigned)")
   set(GT4R_IOS_BUNDLE_ID "" CACHE STRING "Bundle identifier of a signed iOS build, e.g. com.example.gt4r")
@@ -32,7 +32,7 @@ if(IOS)
     message(FATAL_ERROR "A signed iOS build needs the Xcode generator (-G Xcode)")
   endif()
   if(GT4R_IOS_TEAM STREQUAL "")
-    set(_ios_bundle_id org.gt4revisited.gt4r)
+    set(_ios_bundle_id io.github.luxsolari.gt4apexspec)
     set_target_properties(gt4r PROPERTIES XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
   elseif(GT4R_IOS_BUNDLE_ID STREQUAL "")
     message(FATAL_ERROR "GT4R_IOS_TEAM is set: also set GT4R_IOS_BUNDLE_ID to an identifier of your own")
@@ -59,7 +59,7 @@ if(IOS)
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_INFO_PLIST ${GT4R_PACKAGING_DIR}/Info-iOS.plist.in
     MACOSX_BUNDLE_GUI_IDENTIFIER ${_ios_bundle_id}
-    MACOSX_BUNDLE_BUNDLE_NAME "GT4 Revisited"
+    MACOSX_BUNDLE_BUNDLE_NAME "GT4 Apex-Spec"
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${_ios_bundle_id}
@@ -93,8 +93,8 @@ elseif(APPLE AND GT4R_MAC_BUNDLE)
   set_target_properties(gt4r PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_INFO_PLIST ${GT4R_PACKAGING_DIR}/Info.plist.in
-    MACOSX_BUNDLE_GUI_IDENTIFIER org.gt4revisited.gt4r
-    MACOSX_BUNDLE_BUNDLE_NAME "GT4 Revisited"
+    MACOSX_BUNDLE_GUI_IDENTIFIER io.github.luxsolari.gt4apexspec
+    MACOSX_BUNDLE_BUNDLE_NAME "GT4 Apex-Spec"
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_ICON_FILE gt4r.icns)

@@ -602,7 +602,7 @@ private:
         }
         // The developer's viewer: Select and Start together stop the running menus.
         if (!player_ && m.held(PadButton::Select) && m.pressed(PadButton::Start)) return stop();
-        // The game: the GT4R menu button beside the title or the map (a click or a tap) leaves it for GT4 Revisited's own menu underneath; the
+        // The game: the GT4R menu button beside the title or the map (a click or a tap) leaves it for GT4 Apex-Spec's own menu underneath; the
         // Controller Settings button in place of the Options' button configurations and Display Settings in place of its Screen page
         // open ours over them.
         if (menu_button_.w > 0)

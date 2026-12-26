@@ -15,9 +15,9 @@ namespace {
 constexpr char kAgreed[] = "agreed";
 constexpr const char* kNotice[] = {
     "Gran Turismo 4 Spec II was originally created by TheAdmiester and the Spec II Mod contributors.",
-    "Spec II in GT4 Revisited is an independent implementation of the game, not an emulator. "
+    "Spec II in GT4 Apex-Spec is an independent implementation of the game, not an emulator. "
     "It runs an adaptation of the original mod, not the original code on the disc.",
-    "If you encounter a bug while playing Spec II in GT4 Revisited, please report it to matt-pulsipher/GT4-Revisited on GitHub. "
+    "If you encounter a bug while playing Spec II in GT4 Apex-Spec, please report it to luxsolari/GT4-Apex-Spec on GitHub. "
     "Please do not send these reports to TheAdmiester or the Spec II maintainers.",
     "Your Spec II saves, replays and photos are kept separate from your other GT4 games.",
 };

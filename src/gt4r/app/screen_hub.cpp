@@ -64,7 +64,7 @@ std::unique_ptr<Screen> make_courses_screen(App& app) {
     });
 }
 
-// The home screen, GT4 Revisited's own menu (developer_ false): the game, Quick race, Online battle, its saves, the settings, the controls, the mods, the
+// The home screen, GT4 Apex-Spec's own menu (developer_ false): the game, Quick race, Online battle, its saves, the settings, the controls, the mods, the
 // save editor, the disc library, Quit; Developer tools (developer_ true): the disc's cars, courses and
 // menu pages, the asset browser and a race set up by hand.
 class HubScreen : public Screen {
@@ -128,7 +128,7 @@ public:
 
     void render(App& app, Ui& ui) override {
         if (developer_) page_header(app, ui, "DEVELOPER TOOLS", GT4R_VERSION);
-        else ui.header("GT4 REVISITED", GT4R_VERSION); // (the bottom of the app: nothing to go back to)
+        else ui.header("GT4 APEX-SPEC", GT4R_VERSION); // (the bottom of the app: nothing to go back to)
         const DiscInfo& d = app.disc()->info();
         ui.text(24, 34, d.description, colors::kAccent);
         ui.text(24, 46, (d.serial.empty() ? std::string() : gt3r::short_serial(d.serial) + "  v" + d.version) + (d.verified ? "" : d.modified ? "  (modified release)" : "  (unknown release, compatibility may vary)"), colors::kDim);
@@ -199,7 +199,7 @@ private:
             items_.push_back({"Discs...", "", "Open a new disc image or switch to a disc in your library.", 25});
             items_.push_back({"Developer tools", "", "Inspect cars, courses, menu pages and files, or set up a test race.", 23});
 #if !defined(SDL_PLATFORM_IOS) // (iOS apps do not quit themselves: the app switcher closes them)
-            items_.push_back({"Quit", "", "Leave GT4 Revisited.", 4});
+            items_.push_back({"Quit", "", "Leave GT4 Apex-Spec.", 4});
 #endif
             return;
         }

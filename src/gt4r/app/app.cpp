@@ -158,7 +158,7 @@ std::string user_data_dir() {
         return dir;
     }
 #if defined(SDL_PLATFORM_IOS)
-    // iOS: the app's Documents, which the Files app and Finder show as GT4 Revisited (Info-iOS.plist's UIFileSharingEnabled):
+    // iOS: the app's Documents, which the Files app and Finder show as GT4 Apex-Spec (Info-iOS.plist's UIFileSharingEnabled):
     // the disc image and mods go in, pictures, replays and saves come out. SDL_GetPrefPath's Library folder is hidden from both.
     if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) return docs;
 #endif
@@ -167,7 +167,7 @@ std::string user_data_dir() {
         dir = beside;
     } else if (!base.empty() && gt3r::host_path_exists(base + "portable.ini")) {
         dir = base;
-    } else if (char* pref = SDL_GetPrefPath("GT4Revisited", "GT4Revisited")) {
+    } else if (char* pref = SDL_GetPrefPath("GT4ApexSpec", "GT4ApexSpec")) {
         dir = pref;
         SDL_free(pref);
     }

@@ -441,10 +441,10 @@ jobs:
             if [ "$draft" != "true" ]; then echo "::error::$TAG already has a published release; nothing changed"; exit 1; fi
             echo "draft release $TAG exists: the packages go to it"
           elif [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$TAG" --draft --verify-tag "${notes[@]}" --title "GT4 Revisited $TAG"
+            gh release create "$TAG" --draft --verify-tag "${notes[@]}" --title "GT4 Apex-Spec $TAG"
           else
             # No git tag: publishing a draft creates its tag; a test draft is deleted unpublished.
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" "${notes[@]}" --title "GT4 Revisited $TAG"
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" "${notes[@]}" --title "GT4 Apex-Spec $TAG"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
@@ -980,7 +980,7 @@ jobs:
           else
             gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/nightly -f sha="$SHA" > /dev/null
           fi
-          title="GT4 Revisited nightly $NAME"
+          title="GT4 Apex-Spec nightly $NAME"
           # A new release each night, not an edit: an edited release keeps its first publish date,
           # so the page would show an older date than the build's. The tag stays; the links don't change.
           gh release delete nightly --yes > /dev/null 2>&1 || true

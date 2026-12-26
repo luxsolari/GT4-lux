@@ -1,4 +1,4 @@
-# Playing GT4 Revisited
+# Playing GT4 Apex-Spec
 
 This guide uses the US version of Gran Turismo 4. The same startup steps apply to the other
 [supported discs](../README.md#discs), including Gran Turismo 4 Prologue.
@@ -14,16 +14,16 @@ The menus omit demo replays, license demonstrations, two-player races and LAN ba
 
 Gran Turismo 4 Spec II was originally created by TheAdmiester and the Spec II Mod contributors.
 To play Spec II 1.10, apply the Spec II patch to your own image of the Online Public Test.
-GT4 Revisited includes neither the disc image nor the patch. The first time you open Spec II,
+GT4 Apex-Spec includes neither the disc image nor the patch. The first time you open Spec II,
 read the notice and choose *I agree*. You can find the credits and issue tracker in *Settings > Disc & saves*.
 
-Spec II in GT4 Revisited is an independent implementation of the game, not an emulator.
+Spec II in GT4 Apex-Spec is an independent implementation of the game, not an emulator.
 It runs an adaptation of the original mod, not the original code on the disc.
-If you encounter a bug while playing Spec II in GT4 Revisited, please report it to
-[matt-pulsipher/GT4-Revisited](https://github.com/matt-pulsipher/GT4-revisited/issues) on GitHub.
+If you encounter a bug while playing Spec II in GT4 Apex-Spec, please report it to
+[luxsolari/GT4-Apex-Spec](https://github.com/luxsolari/GT4-Apex-Spec/issues) on GitHub.
 Please do not send these reports to TheAdmiester or the Spec II maintainers.
 
-Spec II and the Online Public Test share a disc ID. GT4 Revisited keeps Spec II data under
+Spec II and the Online Public Test share a disc ID. GT4 Apex-Spec keeps Spec II data under
 `spec-ii/` in your save folder so the two games have separate saves, options, replays and photos.
 
 Press Start on the Gran Turismo Mode map to open *Spec II Settings*. In *Online battle*, each
@@ -46,7 +46,7 @@ for Spec II online races and leaves your garage car and save alone. You can use 
 2. Follow the prompts to create a save and enter your name. Press any button to skip the opening movie.
    The app remembers your last disc. To choose one on the command line, run `gt4r <disc image>`.
 3. By default, the app stores saves, options and replays in its data folder. On macOS, open
-   `~/Library/Application Support/GT4Revisited/GT4Revisited/`. On iOS, open *Files > On My iPhone > GT4 Revisited*.
+   `~/Library/Application Support/GT4ApexSpec/GT4ApexSpec/`. On iOS, open *Files > On My iPhone > GT4 Apex-Spec*.
    With *Options > Miscellaneous > Autosave* enabled, the game saves after races and purchases.
 
    For a portable installation, place `portable.ini` next to the program. On macOS, put the file in
@@ -63,7 +63,7 @@ for Spec II online races and leaves your garage car and save alone. You can use 
    there. Opening the list leaves the race and your career untouched. Starting a new manual suspension asks before
    replacing the old one.
 
-4. GT4 Revisited's own menu, the home screen, is underneath the game: press **Select** on the title (on a keyboard Tab),
+4. GT4 Apex-Spec's own menu, the home screen, is underneath the game: press **Select** on the title (on a keyboard Tab),
    or click or tap the **GT4R menu** button beside it. The button and Select do the same on Gran Turismo mode's map (with
    Gran Turismo 4 Spec II only the button: Select opens its Quick Menu there). Leaving
    saves the game first, as it saves itself (Options, Miscellaneous, Autosave). (On Prologue's board, while a sign has the
@@ -918,7 +918,7 @@ of it, fewer raindrops, or none (docs/formats/course.md "Course recipes" has a t
 ## Your music
 
 Put MP3, FLAC, WAV or Ogg Vorbis files in `music/` in the data folder. Subfolders work too.
-On Android, open *GT4 Revisited > music* in Files. To use a different location, choose *Settings > Audio >
+On Android, open *GT4 Apex-Spec > music* in Files. To use a different location, choose *Settings > Audio >
 Music folder*. On Android, grant music access and choose a local folder with the system picker. Cloud
 folders are unsupported. Select *Songs* to scan again. The app counts and skips unreadable tracks and
 unsupported formats such as AAC, Opus and WMA.
@@ -1105,7 +1105,7 @@ its four times as fast, if on, is set aside until the speed is 1x again.
 *Settings > Views & replays > Your cameras* lists custom views. Enabled cameras follow the built-in views
 in the order shown. Choose *New camera* to open the editor or select a camera to rename it, change its
 *Status*, *Edit the view*, *Move earlier*, *Move later*, *Duplicate*, *Export this camera* or *Delete*.
-*Import cameras* appends cameras exported by GT4 Revisited or GT3 Revisited. *Export all cameras*
+*Import cameras* appends cameras exported by GT4 Apex-Spec or GT3 Revisited. *Export all cameras*
 saves the whole list to one file. A race that ends in one of your cameras starts the next race in it.
 
 From the pre-race screen, open *Options > Screen* and go to *Views & replays*. When you return to
@@ -1350,7 +1350,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   in the middle at every shape, with bars beside or above and below them.
 - Android (`android/`, [android/README.md](../android/README.md)): the APK's activity, the disc picker's lasting access,
   the save folder's documents and the user data folder in the Files app are the shared engine's Java, compiled from the
-  submodule; the app is ours (`GT4Activity`, the manifest, `org.gt4revisited.gt4r`). The on-screen touch controls are the
+  submodule; the app is ours (`GT4Activity`, the manifest, `io.github.luxsolari.gt4apexspec`). The on-screen touch controls are the
   shared engine's (`input/touch_controls`, `app/screen_touch_overlay`): its D-pad and buttons over the game's menus and pauses,
   its driving controls while the player drives, the D-pad and buttons again while the PIT STOP menu is up and while the car is refueled (the button stops it) (`Screen::touch_layout`); the title's hint is a button there. Ours: NOS above
   shift down while the player's own car has nitrous (its meter shown), held the nitrous (`Screen::touch_nitrous`, the engine's
@@ -1382,7 +1382,7 @@ GT4R_DATA_DIR=<a scratch folder> GT4R_RACE="course=nurburgring,car=ford_gt_05,ca
   as on the first start after an install or an update of the game or the driver. `GT3R_SHADER_WAIT=<ms>` (testing) makes each
   pipeline take at least that long, and shows the page in scripted runs.
   Meta Quest: the `-Pquest` app, as an immersive OpenXR app ([VR.md](VR.md)).
-- iOS ([BUILDING.md](BUILDING.md#ios)): the app's bundle (`packaging/Info-iOS.plist.in`, `org.gt4revisited.gt4r`, the icon's
+- iOS ([BUILDING.md](BUILDING.md#ios)): the app's bundle (`packaging/Info-iOS.plist.in`, `io.github.luxsolari.gt4apexspec`, the icon's
   asset catalog in `cmake/Packaging.cmake`) is ours; the Files app's pickers for the disc image, mods, memory card images and
   folders, their lasting access (bookmarks, and a moved install's folder) and the music folder's picker are the shared
   engine's (`platform/ios_files.*`, `music_folder.*`), called from ours (`App::show_open_dialog`, `FileWindow`,

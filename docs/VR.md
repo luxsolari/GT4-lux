@@ -1,6 +1,6 @@
 # VR headsets (Meta Quest, PC VR)
 
-GT4 Revisited runs in a VR headset through the shared engine's OpenXR layer (`engine/gt3r/src/xr`, its
+GT4 Apex-Spec runs in a VR headset through the shared engine's OpenXR layer (`engine/gt3r/src/xr`, its
 `docs/dev/VR.md` has the session, the swapchains, the colours, the controllers and the runtimes in detail). The game's
 menus, movies, replays and the app's own pages show on a large virtual screen in front of the player; while the player
 drives, the race is drawn in stereo from the tracked head, with the race's display on a panel in front of the car.
@@ -82,7 +82,7 @@ picture shows all of it. Near things (the dashboard, the wheel) still sit a litt
 ## Building
 
 Quest: `android/fetch-sdl.sh --xr`, then `./gradlew assembleDebug -Pquest` in `android/` (app-quest-debug.apk; the same
-application id as the phone app: `org.gt4revisited.gt4r`, and a debug build's `org.gt4revisited.gt4r.debug`).
+application id as the phone app: `io.github.luxsolari.gt4apexspec`, and a debug build's `io.github.luxsolari.gt4apexspec.debug`).
 
 Desktop: `cmake -S . -B build-xr -DGT3R_XR=ON` (SDL's development branch at the engine's pinned commit; a local copy with
 `-DFETCHCONTENT_SOURCE_DIR_SDL3=<path>`). Windows also gets the Khronos OpenXR loader next to `gt4r.exe`; Linux builds it from source and `gt4r` finds it by

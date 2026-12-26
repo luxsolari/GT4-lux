@@ -7371,7 +7371,7 @@ private:
         gt3r::VideoExport::Start st;
         st.folder = app.data_dir();
         st.prefix = "gt4r";
-        st.title = "GT4 Revisited";
+        st.title = "GT4 Apex-Spec";
         st.settings = s;
         st.tick_hz = double(race_->steps_a_second());
         st.ticks = race_->run_steps();

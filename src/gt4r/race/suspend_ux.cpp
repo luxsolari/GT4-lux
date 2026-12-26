@@ -151,7 +151,7 @@ const char* failure_message(FailureKind kind) {
     case FailureKind::SaveMissing:
         return "Its saved game is missing.";
     case FailureKind::IncompatibleBuild:
-        return "Saved by another version of GT4 Revisited.";
+        return "Saved by another version of GT4 Apex-Spec.";
     case FailureKind::IncompatibleDisc:
         return "Saved with a different disc.";
     case FailureKind::IncompatibleMods:

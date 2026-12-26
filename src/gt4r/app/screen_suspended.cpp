@@ -145,7 +145,7 @@ public:
         if (cur.older_format()) {
             const std::string& version = cur.probe.identity->app_version;
             message = !version.empty() && version.size() <= 24 && version.find_first_not_of("0123456789.") == std::string::npos
-                          ? "Saved by GT4 Revisited " + version + ". Use that build to resume this race."
+                          ? "Saved by GT4 Apex-Spec " + version + ". Use that build to resume this race."
                           : rs::failure_message(rs::FailureKind::IncompatibleBuild);
         }
         for (const std::string& line : Ui::wrap(message, 216)) {

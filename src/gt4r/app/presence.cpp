@@ -60,7 +60,7 @@ void Presence::startup(App& app, bool allowed) {
     // (in the background: Linux runs xdg-mime), and taken from copies started with one while this one runs.
     if (allowed_) {
         std::thread([] {
-            if (!gt3r::platform::discord::register_url_scheme(gt3r::net::join_link_config().scheme, "GT4 Revisited"))
+            if (!gt3r::platform::discord::register_url_scheme(gt3r::net::join_link_config().scheme, "GT4 Apex-Spec"))
                 LOG_WARN("Could not register the %s:// join links", gt3r::net::join_link_config().scheme.c_str());
         }).detach();
         std::string error;
@@ -99,7 +99,7 @@ gt3r::platform::DiscordActivity Presence::activity(const PresenceText& t, long l
     a.state = t.state;
     a.start = since;
     a.large_image = kLogo;
-    a.large_text = "GT4 Revisited " + net::this_version().to_string();
+    a.large_text = "GT4 Apex-Spec " + net::this_version().to_string();
     a.party_size = t.party_size;
     a.party_max = t.party_max;
     return a;

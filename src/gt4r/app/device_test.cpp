@@ -84,7 +84,7 @@ void App::device_test_setup() {
         if (device_test_at_) SDL_SetWindowPosition(window_, device_test_x_, device_test_y_);
         SDL_SyncWindow(window_);
     }
-    SDL_SetWindowTitle(window_, "GT4 Revisited: performance benchmark");
+    SDL_SetWindowTitle(window_, "GT4 Apex-Spec: performance benchmark");
     gpu_->keep_msaa_pipelines(true);
     // Ray tracing is tried where the passes run (Vulkan, Metal): the race's models keep their triangles for it, and the passes'
     // pipelines are built from the start (GT4R_DEVICE_TEST_RT=0 leaves it out).

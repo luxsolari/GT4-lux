@@ -1,8 +1,8 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "GT4 Revisited",
-  "repo": "matt-pulsipher/GT4-revisited",
+  "name": "GT4 Apex-Spec",
+  "repo": "luxsolari/GT4-Apex-Spec",
   "inputs": [
     {
       "id": "game",

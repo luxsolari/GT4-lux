@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a release package of GT4 Revisited from a clean build folder, as CI's package job does
+# Builds a release package of GT4 Apex-Spec from a clean build folder, as CI's package job does
 # (.github/workflows/build.yml), and writes it with its checksum:
 #
 #   tools/release/package.sh [--out <folder>] [--build <folder>] [--keep-build]

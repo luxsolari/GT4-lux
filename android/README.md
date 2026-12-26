@@ -1,6 +1,6 @@
 # Android build
 
-GT4 Revisited for Android phones and tablets: one APK for arm64-v8a and x86_64, Android 7.0
+GT4 Apex-Spec for Android phones and tablets: one APK for arm64-v8a and x86_64, Android 7.0
 (API 24) and later, with a Vulkan driver.
 
 Requirements: the Android SDK with NDK 27.0.12077973 (the version `app/build.gradle` pins) and
@@ -16,7 +16,7 @@ cd android && ./gradlew assembleDebug
 
 The APK is written to `app/build/outputs/apk/debug/`. Install it with
 `adb install -r app/build/outputs/apk/debug/app-debug.apk`: it is "GT4R Debug"
-(`org.gt4revisited.gt4r.debug`), so it goes on a phone or tablet beside a release copy and never
+(`io.github.luxsolari.gt4apexspec.debug`), so it goes on a phone or tablet beside a release copy and never
 replaces it or its saves. Its disc image is chosen once, as a new install's is. From a git worktree (no
 `local.properties`), set `ANDROID_HOME` (macOS: `~/Library/Android/sdk`) first.
 
@@ -43,8 +43,8 @@ What the app is made of:
   and holds its answer until the game reads it, even if Android restarted the game while Files
   was open. The engine's Java reads its resources through `org.gt3revisited.gt3r.R`,
   so that is the Gradle `namespace`; the app's own identity is its application id,
-  `org.gt4revisited.gt4r`, its name "GT4 Revisited" and its icon (`packaging/make_icon.py`). A
-  debug build is a second app beside it: `org.gt4revisited.gt4r.debug`, "GT4R Debug" in the
+  `io.github.luxsolari.gt4apexspec`, its name "GT4 Apex-Spec" and its icon (`packaging/make_icon.py`). A
+  debug build is a second app beside it: `io.github.luxsolari.gt4apexspec.debug`, "GT4R Debug" in the
   launcher and the Files app (`app/src/debug/res`), with its own storage.
 - The license, the third-party notices and the licenses for the fonts, glslang and SPIRV-Cross, under `assets/licenses/`
   (`copyNotices` in `app/build.gradle`).
@@ -82,7 +82,7 @@ its usual pace. Choose **Off** to disable this feature. Both the performance ben
 and `--benchmark` run without thermal control.
 
 The user data folder (settings, saves, mods, screenshots, `gt4r.log`) is the app's own storage;
-the Files app shows it as "GT4 Revisited".
+the Files app shows it as "GT4 Apex-Spec".
 
 ## Testing on a device or the emulator
 
@@ -94,8 +94,8 @@ reads. For example, with the disc image copied to `/data/local/tmp/gt4.iso`
 ```bash
 printf '/data/local/tmp/gt4.iso\n--screen\ngame\n' > args.txt
 adb push args.txt /data/local/tmp/
-adb shell run-as org.gt4revisited.gt4r.debug sh -c 'mkdir -p files && cp /data/local/tmp/args.txt files/'
-adb shell am start -n org.gt4revisited.gt4r.debug/org.gt4revisited.gt4r.GT4Activity
+adb shell run-as io.github.luxsolari.gt4apexspec.debug sh -c 'mkdir -p files && cp /data/local/tmp/args.txt files/'
+adb shell am start -n io.github.luxsolari.gt4apexspec.debug/org.gt4revisited.gt4r.GT4Activity
 ```
 
 A fresh install has no `files/` folder: make it first, as above. `adb logcat -s SDL GT4R` shows
@@ -104,8 +104,8 @@ Remove `files/args.txt` afterwards.
 
 To check disc selection, open the picker, cancel, then open it again and choose an image.
 Check that the game opens it and remembers it on the next launch. To check a restart during
-selection, leave Files in front and run `adb shell am kill org.gt4revisited.gt4r.debug`.
-Check that `adb shell pidof org.gt4revisited.gt4r.debug` shows no process, then choose an image
+selection, leave Files in front and run `adb shell am kill io.github.luxsolari.gt4apexspec.debug`.
+Check that `adb shell pidof io.github.luxsolari.gt4apexspec.debug` shows no process, then choose an image
 in Files. The new game's log should show `Disc picker returned an image` once. A file containing
 only text with an `.iso` extension should show a disc error and let you choose again.
 
@@ -119,7 +119,7 @@ a person) and keep the `.jks` and its password in a password manager. Then set `
 (`app-release-unsigned.apk`). The release workflow signs it from the repository secrets
 `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, and fails without them
 ([docs/BUILDING.md](../docs/BUILDING.md#making-a-release) has the one-time steps). Debug builds use the
-local debug key under their own application id (`org.gt4revisited.gt4r.debug`), so a debug build
+local debug key under their own application id (`io.github.luxsolari.gt4apexspec.debug`), so a debug build
 installs beside a release copy instead of over it.
 
 ## Meta Quest

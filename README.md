@@ -1,21 +1,24 @@
 <img src="packaging/icon.png" align="right" width="96" alt="">
 
-# GT4 Revisited
+# GT4 Apex-Spec
 
-[**Download**](https://github.com/matt-pulsipher/GT4-revisited/releases/latest) ·
+**A native port of Gran Turismo 4.**
+
 [Supported discs](#discs) · [Player guide](docs/PLAYING.md) · [How it works](#how-it-works) ·
-[Build from source](#building) · [Discord](https://discord.gg/BaxPA5DRA7) ·
-[Discussions](https://github.com/matt-pulsipher/GT4-revisited/discussions)
+[Build from source](#building) · [Report a bug](https://github.com/luxsolari/GT4-Apex-Spec/issues)
 
-GT4 Revisited is an open-source, native reimplementation of *Gran Turismo 4* for Windows,
+GT4 Apex-Spec is a personal fork of [GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited) by
+Matthew Pulsipher and contributors. It takes upstream's fixes and goes its own way from there.
+
+GT4 Apex-Spec is an open-source, native reimplementation of *Gran Turismo 4* for Windows,
 macOS, Linux, Android and iOS, with optional VR support for Quest and PC VR.
 
-**You'll need an ISO or CHD of your own [supported disc](#discs).** GT4 Revisited reads the game assets
+**You'll need an ISO or CHD of your own [supported disc](#discs).** GT4 Apex-Spec reads the game assets
 directly from that file. No original game code or assets are included.
 
 ## Getting started
 
-1. [Download the package for your device](https://github.com/matt-pulsipher/GT4-revisited/releases/latest) and launch GT4 Revisited.
+1. [Build GT4 Apex-Spec](#building) for your device and launch it. This fork has no published releases yet.
 2. Choose **Open disc image** and select your ISO or CHD, or drop it on the desktop app.
    Keep the file accessible so the app can reopen it on startup.
 3. To open the **GT4R menu**, press **Select** (**Tab** on a keyboard) at the title screen
@@ -25,7 +28,7 @@ directly from that file. No original game code or assets are included.
 in the GT4R menu. You can keep multiple careers and export a save back to a card image.
 
 <details>
-<summary>Which package do I need?</summary>
+<summary>Which package is for my device?</summary>
 
 | Platform | Package | First launch |
 | --- | --- | --- |
@@ -38,11 +41,11 @@ in the GT4R menu. You can keep multiple careers and export a save back to a card
 | Windows PC VR | `gt4r-windows-x64-vr.zip` | Start your OpenXR runtime and run `gt4r.exe`. |
 | ARM64 Linux and Steam Frame | `gt4r-linux-arm64-vr.AppImage` | Make the AppImage executable and run it. |
 
-[VR setup and limitations](docs/VR.md) · [Nightly builds](https://github.com/matt-pulsipher/GT4-revisited/releases/tag/nightly)
+[VR setup and limitations](docs/VR.md)
 
 </details>
 
-## What Revisited adds
+## What it adds
 
 - **Display** — Widescreen, high refresh rates, a graphics benchmark and optional enhanced
   lighting and ray tracing on supported hardware.
@@ -79,12 +82,13 @@ in the GT4R menu. You can keep multiple careers and export a save back to a card
 To play **[Gran Turismo 4 Spec II 1.10](docs/PLAYING.md#gran-turismo-4-spec-ii)**, apply the
 Spec II patch to your own US Online Public Test image. Spec II was created by
 TheAdmiester and the Spec II Mod contributors. Report issues with this adaptation to
-[GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited/issues).
+[GT4 Apex-Spec](https://github.com/luxsolari/GT4-Apex-Spec/issues).
 
 ## How it works
 
-GT4 Revisited shares a [C++ engine](docs/ARCHITECTURE.md) with
-[GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited). It recreates GT4's physics,
+GT4 Apex-Spec shares a [C++ engine](docs/ARCHITECTURE.md) with
+[GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited), through
+[a fork of it](https://github.com/luxsolari/GT3-lux). It recreates GT4's physics,
 AI and race rules, and reads the cars, tracks, menu scripts and media from your disc image.
 The simulation runs at 60 Hz regardless of display refresh rate, including on PAL discs.
 
@@ -106,7 +110,7 @@ cmake --build build -j
 
 ## Contributing
 
-[Report a bug](https://github.com/matt-pulsipher/GT4-revisited/issues/new?template=bug_report.yml)
+[Report a bug](https://github.com/luxsolari/GT4-Apex-Spec/issues/new?template=bug_report.yml)
 with your build version, device, disc ID and steps to reproduce it. For gameplay differences,
 include the event, car and course.
 

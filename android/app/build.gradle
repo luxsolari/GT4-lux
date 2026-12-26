@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-// GT4 Revisited's Android app (android/README.md): the game as libmain.so, hosted by the shared
+// GT4 Apex-Spec's Android app (android/README.md): the game as libmain.so, hosted by the shared
 // engine's activity code (engine/gt3r/android/app/src/main/java: the disc picker's lasting access,
 // the save folder through the Storage Access Framework, the documents provider that shows the
 // user data folder in the Files app, display cutouts), compiled from the submodule as it is.
@@ -74,7 +74,7 @@ android {
     ndkVersion '27.0.12077973'
 
     defaultConfig {
-        applicationId 'org.gt4revisited.gt4r'
+        applicationId 'io.github.luxsolari.gt4apexspec'
         minSdk 24
         targetSdk 35
         versionCode gt4rVersion[0] * 10000 + gt4rVersion[1] * 100 + gt4rVersion[2]
@@ -137,7 +137,7 @@ android {
     buildTypes {
         // The engine is far too slow unoptimized on a phone, so debug APKs build the native code
         // like the desktop default: optimized with debug info. The APK itself stays debuggable.
-        // A debug build is its own app (org.gt4revisited.gt4r.debug, "GT4R Debug" in the launcher,
+        // A debug build is its own app (io.github.luxsolari.gt4apexspec.debug, "GT4R Debug" in the launcher,
         // src/debug/res): it installs beside a release copy, which keeps its own saves and settings.
         debug {
             applicationIdSuffix '.debug'

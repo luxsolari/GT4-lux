@@ -13,8 +13,8 @@
 
 namespace gt4r {
 
-inline constexpr const char* kAppName = "GT4 Revisited";
-inline constexpr const char* kAppId = "org.gt4revisited.gt4r";
+inline constexpr const char* kAppName = "GT4 Apex-Spec";
+inline constexpr const char* kAppId = "io.github.luxsolari.gt4apexspec";
 
 // Once, first thing at start (before the log file opens).
 inline void name_the_engine() { gt3r::set_app_identity({kAppName, GT4R_VERSION, "gt4r"}); }

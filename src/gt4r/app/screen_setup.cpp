@@ -42,7 +42,7 @@ public:
     }
 
     void render(App& app, Ui& ui) override {
-        ui.header("GT4 REVISITED", GT4R_VERSION);
+        ui.header("GT4 APEX-SPEC", GT4R_VERSION);
         float y = 62;
         ui.text_center(y, "Choose your Gran Turismo 4 disc image (.iso or .chd).", colors::kText);
         ui.text_center(y + 14, gt3r::platform::is_mobile() ? kMobileWhere : "You can also drag an ISO or CHD file here.", colors::kDim);

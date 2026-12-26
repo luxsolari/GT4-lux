@@ -174,7 +174,7 @@ public:
             page_header(app, ui, "SETTINGS  >  " + page_title_, "", std::string("< ") + kNames[page_]);
             for (gt3r::UiRect& t : tabs_) t = {};
         } else {
-            page_header(app, ui, "SETTINGS", "GT4 Revisited " GT4R_VERSION);
+            page_header(app, ui, "SETTINGS", "GT4 Apex-Spec " GT4R_VERSION);
             float x = 20;
             for (int i = 0; i < kPages; ++i) {
                 tabs_[i] = {x, 25, ui.tab_width(kNames[i]), 17};
@@ -543,7 +543,7 @@ private:
         std::string shown = app.music_folder();
         while (shown.size() > 1 && (shown.back() == '/' || shown.back() == '\\')) shown.pop_back();
         if (mobile) shown = shown.substr(shown.find_last_of("/\\") + 1);
-        PageRow& folder = rows_.action("Music folder", chosen ? shown : mobile ? "GT4 Revisited > music" : "Default", "choose folder", [this, a] { choose_music_folder(*a); });
+        PageRow& folder = rows_.action("Music folder", chosen ? shown : mobile ? "GT4 Apex-Spec > music" : "Default", "choose folder", [this, a] { choose_music_folder(*a); });
         if (chosen) folder.other = [a] { a->set_music_folder(""); }, folder.other_hint = "restore default";
         if (!mobile || !chosen) rows_.action("Open music folder", "", mobile ? "open in Files" : "open folder", [this, a] { show(*a, a->music_folder()); });
         // Android: reading audio files not allowed (refused, or turned off in its settings).
@@ -942,8 +942,8 @@ private:
             }
             if (d.mod == DiscMod::SpecII) {
                 rows_.info("Spec II was created by TheAdmiester and the Spec II Mod contributors.", "");
-                rows_.info("Spec II in GT4 Revisited is an independent implementation of the game, not an emulator.", "");
-                rows_.info("Please report bugs to matt-pulsipher/GT4-Revisited on GitHub.", "");
+                rows_.info("Spec II in GT4 Apex-Spec is an independent implementation of the game, not an emulator.", "");
+                rows_.info("Please report bugs to luxsolari/GT4-Apex-Spec on GitHub.", "");
             }
         }
         rows_.action("Open disc image", "ISO or CHD", "choose file", [a] { a->show_open_dialog(); });
@@ -1009,7 +1009,7 @@ private:
     void about_rows() {
         const gt3r::SourceInfo& src = gt3r::build_info().source;
         rows_.heading("About");
-        rows_.info("Version", "GT4 Revisited " GT4R_VERSION ", engine " GT3R_VERSION);
+        rows_.info("Version", "GT4 Apex-Spec " GT4R_VERSION ", engine " GT3R_VERSION);
         rows_.info("Developers", src.made_by());
         auto page = [this](const char* label, const std::string& address) {
             rows_.action(label, address, "open page", [url = "https://" + address] { open_web_page(url); });
@@ -1067,7 +1067,7 @@ private:
 #endif
             // Phones and tablets: a chosen folder by its name (its path is long), the game's as the Files app shows it.
             if (mobile && !picked) shown = shown.substr(shown.find_last_of("/\\") + 1);
-            if (!chosen) shown = mobile ? "GT4 Revisited" : "Default";
+            if (!chosen) shown = mobile ? "GT4 Apex-Spec" : "Default";
             saves_view_.shown = std::move(shown);
         }
         PageRow& saves = rows_.action("Save folder", saves_view_.shown, "choose folder", [this, a] { choose_save_folder(*a); });

@@ -1,4 +1,4 @@
-# Building GT4 Revisited
+# Building GT4 Apex-Spec
 
 The general steps are in the [README](../README.md#building): CMake 3.21+, a C++20 compiler, SDL 3.4+
 (found on the system, else fetched and built from source), the `engine/gt3r` submodule checked out.
@@ -21,7 +21,7 @@ This page has the platform details.
 Clone the project with its engine. The submodule points to the GT3 Revisited commit this build uses.
 
 ```sh
-git clone --recurse-submodules https://github.com/matt-pulsipher/GT4-revisited.git
+git clone --recurse-submodules https://github.com/luxsolari/GT4-Apex-Spec.git
 ```
 
 In an existing checkout, run `git submodule sync --recursive` followed by
@@ -35,10 +35,10 @@ another one is checked out), the build, the compiler and the time. What each lin
 [the engine's page](../engine/gt3r/docs/dev/PLATFORMS.md#build-information).
 
 ```text
-GT4 Revisited 0.2.2
+GT4 Apex-Spec 0.2.2
 Copyright (c) 2026 Matthew Pulsipher and the GT4 Revisited contributors
 
-Source:          github.com/matt-pulsipher/GT4-revisited
+Source:          github.com/luxsolari/GT4-Apex-Spec
 Revision:        ea223642964ffaf8df40ea18befab9ba37153730
 Branch:          master
 Tag:             v0.2.2
@@ -174,7 +174,7 @@ includes what it uses.
 build-linux-x86_64-gcc/gt4r "/path/to/Gran Turismo 4.iso"
 ```
 
-The settings, saves and logs go in `~/.local/share/GT4Revisited/GT4Revisited/` (SDL's preference
+The settings, saves and logs go in `~/.local/share/GT4ApexSpec/GT4ApexSpec/` (SDL's preference
 folder, `$XDG_DATA_HOME` when set), unless a `portable.ini` next to the executable keeps them beside it
 or `GT4R_DATA_DIR` names a folder. The disc can also be chosen from the file dialog (SDL's: the
 desktop's portal, else zenity).
@@ -344,7 +344,7 @@ names the functions.
 |---|---|---|---|
 | iOS arm64, device (unsigned) | Xcode 27.2, `-G Xcode -DCMAKE_SYSTEM_NAME=iOS` | ✅ builds | `gt4r.app` (Release, iphoneos) built here; CI's `ios` job builds it with Ninja (`-G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64`), and with the Xcode generator on master's push runs (build only, as GT3 Revisited's) |
 | iOS arm64, device (signed, installed) | Xcode, your own team | ❓ not run on a device | needs an iPhone or iPad and an Apple ID; the device draws with SDL_GPU on Metal |
-| iOS Simulator arm64 | Xcode 27.2 (iOS 26 Simulator, iPhone 17) | ✅ runs, 2D only | the disc opened through the Files app's picker (from On My iPhone › GT4 Revisited), found again at the next start in the next install's folder; the game boots (copyright, name entry on the game's own keyboard with the system's closed, opening, title), Arcade's pages, Gran Turismo mode's map, the home screen (no Quit), the touch controls, GT4R menu clear of the camera housing. SDL_GPU rejects the Simulator's GPU, so it has no 3D: a race says 3D drawing is not available |
+| iOS Simulator arm64 | Xcode 27.2 (iOS 26 Simulator, iPhone 17) | ✅ runs, 2D only | the disc opened through the Files app's picker (from On My iPhone › GT4 Apex-Spec), found again at the next start in the next install's folder; the game boots (copyright, name entry on the game's own keyboard with the system's closed, opening, title), Arcade's pages, Gran Turismo mode's map, the home screen (no Quit), the touch controls, GT4R menu clear of the camera housing. SDL_GPU rejects the Simulator's GPU, so it has no 3D: a race says 3D drawing is not available |
 
 The app is built from the same sources with CMake's Xcode generator (needed: it signs the app and compiles its icon
 catalog; another generator, such as CI's Ninja check, builds it unsigned and without the icon); no Xcode project is kept in the repository. SDL is always built from source (an installed one is a macOS
@@ -364,7 +364,7 @@ shows it on developer.apple.com → Account → Membership details. With a free 
 after 7 days (installing it again renews it; the user data stays), and the iPhone needs Developer Mode (Settings →
 Privacy & Security) and the developer trusted once (Settings → General → VPN & Device Management). A bundle identifier
 belongs to the first team that registers it, so a signed build needs one of your own (`GT4R_IOS_BUNDLE_ID`); the
-project's `org.gt4revisited.gt4r` is used only for unsigned builds (CI, the Simulator). Without `GT4R_IOS_TEAM` the
+project's `io.github.luxsolari.gt4apexspec` is used only for unsigned builds (CI, the Simulator). Without `GT4R_IOS_TEAM` the
 build is unsigned, which no device installs.
 
 From the command line, after configuring with your team:
@@ -376,8 +376,8 @@ xcrun devicectl device install app --device <device> build-ios/RelWithDebInfo-ip
 ```
 
 The app (`packaging/Info-iOS.plist.in`, the icon in an asset catalog made from `packaging/icon.png` at configure time,
-`cmake/Packaging.cmake`) is GT4 Revisited, `org.gt4revisited.gt4r`. The user data folder (config, saves, mods,
-screenshots, replays, `gt4r.log`) is the app's Documents, which the Files app shows as On My iPhone › GT4 Revisited and
+`cmake/Packaging.cmake`) is GT4 Apex-Spec, `io.github.luxsolari.gt4apexspec`. The user data folder (config, saves, mods,
+screenshots, replays, `gt4r.log`) is the app's Documents, which the Files app shows as On My iPhone › GT4 Apex-Spec and
 Finder lists under the iPhone's Files (`UIFileSharingEnabled`); a copy of the disc image can go there too. SDL has no file
 dialog on iOS, so *Choose a disc image* shows the system's document picker (the shared engine's `platform/ios_files.h`):
 the image is read where it is, never copied, and a bookmark of it opens it again at the next start; an image in the GT4
@@ -393,14 +393,14 @@ cmake -S . -B build-ios-sim -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYM
       -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64
 cmake --build build-ios-sim --config Release --target gt4r -- -sdk iphonesimulator
 xcrun simctl install booted build-ios-sim/Release-iphonesimulator/gt4r.app
-SIMCTL_CHILD_SDL_AUDIODRIVER=dummy xcrun simctl launch booted org.gt4revisited.gt4r   # (no sound)
+SIMCTL_CHILD_SDL_AUDIODRIVER=dummy xcrun simctl launch booted io.github.luxsolari.gt4apexspec   # (no sound)
 ```
 
 There it runs with the 2D renderer only (SDL_GPU rejects the Simulator's GPU: "Device does not meet the hardware
 requirements for SDL_GPU Metal"). `-DGT3R_GLES=ON` gives it the OpenGL ES renderer on Apple's software OpenGL ES: the
 title's demonstration race draws, but a race takes seconds a frame and the pages with a car model and the race screen
 draw black (an OpenGL ES error 0x502 in SDL's 2D renderer each frame), so it is not a way to check races; races are
-checked on a device. `args.txt` in the data folder (`xcrun simctl get_app_container booted org.gt4revisited.gt4r data`,
+checked on a device. `args.txt` in the data folder (`xcrun simctl get_app_container booted io.github.luxsolari.gt4apexspec data`,
 then `Documents/`) takes the command line, one argument a line (`--env NAME=value` sets a variable).
 
 ## Making a release
@@ -445,10 +445,10 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
 1. Set the version in the top-level `CMakeLists.txt` (`project(GT4Revisited VERSION x.y.z)`); the
    app and the APK take it from there (the APK's version code is `x*10000 + y*100 + z`: 0.1.0 is
    100). Write the version's notes in `docs/RELEASE_NOTES.md`, under the heading
-   `# GT4 Revisited 0.1.0`. Once that is merged, push the version's tag from the commit to release:
+   `# GT4 Apex-Spec 0.1.0`. Once that is merged, push the version's tag from the commit to release:
    `git tag v0.1.0 && git push origin v0.1.0`. There is no need to wait for the commit's CI.
 2. The tag's run (Actions, workflow `build`): job `draft` creates a draft release `v0.1.0`
-   (title "GT4 Revisited v0.1.0", notes the version's section of `docs/RELEASE_NOTES.md`, its links
+   (title "GT4 Apex-Spec v0.1.0", notes the version's section of `docs/RELEASE_NOTES.md`, its links
    pointing at the tag; GitHub's generated notes, with a warning, when the file has no section for
    it: `tools/release/release-notes.sh v0.1.0` prints what the draft will get). The tag's run doesn't
    run the checks (desktop, Android, iOS) again: job `checked` waits for the commit's push to master

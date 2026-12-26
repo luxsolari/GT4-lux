@@ -1,5 +1,11 @@
 # Journal
 
+## 2026-12-26 — Renamed to GT4 Apex-Spec (branch `claude/project-rename-fork-908e25`)
+
+- Visible name, README one-liner, app id `io.github.luxsolari.gt4apexspec`, report/download links, data folder `GT4ApexSpec`. No migration from `GT4Revisited`, by decision: GT4 Revisited saves are not to be carried over (compatibility risk). Manual routes (copied folder, `portable.ini`, PS2 card export/import) are not blocked.
+- Kept on purpose: `gt4r` identifiers, the CMake project name, the Java package, LICENSE line, `GT4R_UPSTREAM` (hash-checked), release notes and dev specs, so upstream merges stay cheap.
+- Open: GitHub repo rename and enabling Issues; no releases on the fork; updates still come from upstream's online server; Discord status still uses upstream's application; the menu is still labelled GT4R.
+
 ## 2026-12-25 — Full 32 on long courses; large-field replays checked (branch `large-grid`)
 
 - `build_start_grid` gave up at the first unusable stretch; it now steps back over up to 250 m (`kGridMaxGap`). Sweep: 88 of 111 courses take 32 (was 79); the other 23 stay at 1, 2 or 6.

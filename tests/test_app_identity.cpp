@@ -23,13 +23,13 @@
 
 TEST(app_identity_names_the_engine) {
     gt4r::name_the_engine();
-    CHECK(gt3r::app_identity().name == "GT4 Revisited");
+    CHECK(gt3r::app_identity().name == "GT4 Apex-Spec");
     CHECK(gt3r::app_identity().version == GT4R_VERSION);
     CHECK(gt4r::log_file_name(false) == "gt4r.log");
     CHECK(gt4r::log_file_name(true) == "gt4r.prev.log");
     // A host of this app tells a player with an older copy to update this app, and the lobby says it in its own words.
     const std::string text = gt3r::net::protocol_mismatch(gt3r::net::kProtocolVersion - 1);
-    CHECK(text.find("Please update GT4 Revisited") != std::string::npos);
+    CHECK(text.find("Please update GT4 Apex-Spec") != std::string::npos);
     CHECK(text.find("GT3") == std::string::npos);
     CHECK(gt4r::net::refusal_text(text, false) == "The host has a newer version of the game: this copy must be updated.");
     gt3r::set_app_identity({});
@@ -39,7 +39,7 @@ TEST(app_identity_names_the_engine) {
 TEST(app_log_names_both_trees) {
     gt4r::name_the_engine();
     const std::string s = gt3r::log_file::session_header();
-    CHECK(s.rfind("GT4 Revisited " GT4R_VERSION "\nCopyright (c) 2026 Matthew Pulsipher and the GT4 Revisited contributors\n", 0) == 0);
+    CHECK(s.rfind("GT4 Apex-Spec " GT4R_VERSION "\nCopyright (c) 2026 Matthew Pulsipher and the GT4 Revisited contributors\n", 0) == 0);
     const gt3r::BuildInfo& b = gt3r::build_info();
     CHECK(b.source.upstream == "github.com/matt-pulsipher/GT4-revisited" && b.engine.upstream == "github.com/matt-pulsipher/GT3-revisited");
     CHECK(b.engine.copyright == "Copyright (c) 2026 Matthew Pulsipher and the GT3 Revisited contributors");
@@ -88,7 +88,7 @@ TEST(attribution_survives_rebranding) {
 // app_bundle_folder, which user_data_dir reads).
 TEST(app_folder_beside_the_bundle) {
     CHECK(gt3r::game::app_bundle_folder("/Volumes/Stick/GT4R/gt4r.app/Contents/Resources/") == "/Volumes/Stick/GT4R/");
-    CHECK(gt3r::game::app_bundle_folder("/Applications/GT4 Revisited.app/Contents/Resources/") == "/Applications/");
+    CHECK(gt3r::game::app_bundle_folder("/Applications/GT4 Apex-Spec.app/Contents/Resources/") == "/Applications/");
     CHECK(gt3r::game::app_bundle_folder("/Users/me/build/").empty());        // a plain executable's folder
     CHECK(gt3r::game::app_bundle_folder("C:\\Games\\GT4R\\").empty());
     CHECK(gt3r::game::app_bundle_folder(".app/Contents/Resources/").empty());

@@ -31,7 +31,7 @@
 	<key>GCSupportsControllerUserInteraction</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>GT4 Revisited finds and joins Multi-LAN Races on your local network.</string>
+	<string>GT4 Apex-Spec finds and joins Multi-LAN Races on your local network.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
