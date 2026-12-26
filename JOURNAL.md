@@ -1,5 +1,13 @@
 # Journal
 
+## 2026-12-25 — Merge upstream GT4 and GT3 Revisited
+
+- Merged upstream `ecdaa204` (35 commits); engine at upstream `628077a` merged into the fork.
+- Conflicts: `screen_menu_viewer.cpp` keeps upstream's car zoom pad and the expanded/consumption layout tidy; `screen_quick_race.cpp` keeps `enemy_field` around upstream's `draw_arcade_opponents`.
+- Verified: Release build; no-disc suite 560 run, 713 skipped, 11 failed checks; Spec II disc suite 952 run, 321 skipped, 11 failed checks. The only failures are the two known simulated-input tests.
+- Not verified: play-testing, the expanded grid on upstream's rolling-start mod courses. Not pushed.
+- Rollback: `backup/*-before-merge-20261225` in both repos. Upstream's moved `nightly` tag was not taken.
+
 ## 2026-12-25 — Feasibility map for content expansion (read-only, no code changes)
 
 - Already moddable: cars, makers/dealers, liveries, courses by recipe or Blender `.glb`, events in existing halls.

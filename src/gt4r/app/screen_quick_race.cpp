@@ -755,7 +755,7 @@ private:
             q.course = custom_.course, q.car = custom_.car.label, q.paint = custom_.car.paint, q.enemy_level = std::clamp(fill_level_, -10, 10);
             q.difficulty = "NORMAL", q.overwrite_enemy_num = 0, q.max_entry = count + 1, q.entries.clear(), q.entry_paints.clear();
             q.enemy_field = count > 5 ? count : 0; // (Arcade's draw takes five; a larger field draws them all)
-            call(vm, "ArcadeProject::GameRoot::set_enemy_cars", {Value::string(custom_.course)});
+            menu::draw_arcade_opponents(rt, custom_.course);
             q.enemy_field = 0;
             std::vector<PickedCar> drawn;
             for (int i = 1; i <= q.overwrite_enemy_num && i < int(q.entries.size()); ++i)
@@ -1509,7 +1509,7 @@ private:
         int max_entry = int(call(vm, "main::menu::MCourseData::GetMaxCarNum", {Value::string(e.course)}).as_float());
         if (call(vm, "main::menu::MCarData::GetOpenModelType", {Value::string(car_.label)}).as_float() == 2 && max_entry > 2) max_entry = 2;
         q.max_entry = std::max(1, max_entry);
-        call(vm, "ArcadeProject::GameRoot::set_enemy_cars", {Value::string(e.course)});
+        menu::draw_arcade_opponents(rt, e.course);
         // Every entry through ShiftCarCode (the dirt and snow versions).
         const Value game = vm.lookup("main::game");
         const Value shift = vm.lookup("main::menu::MCarData::ShiftCarCode");
